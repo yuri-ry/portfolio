@@ -91,8 +91,8 @@ function auditStaticExport(outDir, basePathPrefix) {
     : '';
   const sitemapMatchesBase =
     basePathPrefix === '/portfolio'
-      ? sitemapXml.includes('https://gry050820-ctrl.github.io/portfolio/projects/')
-      : sitemapXml.includes('https://gry050820-ctrl.github.io/projects/');
+      ? sitemapXml.includes('https://yuri-ry.github.io/portfolio/projects/')
+      : sitemapXml.includes('https://yuri-ry.github.io/projects/');
 
   // Check legacy external report paths referenced inside MDX so deployment never blindly 404s them
   const legacyPaths = [

@@ -4,10 +4,10 @@ import { buildCanonicalUrl, buildHomeJsonLd, buildProjectJsonLd } from '@/lib/se
 
 describe('Technical SEO & JSON-LD entity graph contracts', () => {
   it('builds canonical URLs cleanly with and without GitHub Pages basePath', () => {
-    expect(buildCanonicalUrl('/', '')).toBe('https://gry050820-ctrl.github.io/');
-    expect(buildCanonicalUrl('/', '/portfolio')).toBe('https://gry050820-ctrl.github.io/portfolio/');
+    expect(buildCanonicalUrl('/', '')).toBe('https://yuri-ry.github.io/');
+    expect(buildCanonicalUrl('/', '/portfolio')).toBe('https://yuri-ry.github.io/portfolio/');
     expect(buildCanonicalUrl('/projects/personal-context-os', '/portfolio')).toBe(
-      'https://gry050820-ctrl.github.io/portfolio/projects/personal-context-os/',
+      'https://yuri-ry.github.io/portfolio/projects/personal-context-os/',
     );
   });
 
@@ -35,7 +35,7 @@ describe('Technical SEO & JSON-LD entity graph contracts', () => {
       const crumbs = ld['@graph'][1] as { itemListElement: Array<{ position: number }> };
       expect(work['@type']).toBe('CreativeWork');
       expect(work.name).toBe(p.title);
-      expect(author['@id']).toBe('https://gry050820-ctrl.github.io/portfolio/#person');
+      expect(author['@id']).toBe('https://yuri-ry.github.io/portfolio/#person');
       expect(crumbs.itemListElement).toHaveLength(3);
     }
 
@@ -56,6 +56,6 @@ describe('Technical SEO & JSON-LD entity graph contracts', () => {
     expect(withClip['@graph']).toHaveLength(3);
     const video = withClip['@graph'][2] as Record<string, unknown>;
     expect(video['@type']).toBe('VideoObject');
-    expect(video.contentUrl).toBe('https://gry050820-ctrl.github.io/portfolio/media/showreel.mp4');
+    expect(video.contentUrl).toBe('https://yuri-ry.github.io/portfolio/media/showreel.mp4');
   });
 });

@@ -5,7 +5,7 @@ export const siteConfig = {
   siteTitle: '柚子 · 葛仁佑 — GEO 增长与 AI 工程作品集',
   siteDescription:
     '葛仁佑（柚子）的个人作品集 —— 聚焦海外 GEO / SEO 增长实战、AI 工作流自动化与创意工具工程，把复杂问题酿成可验证、可运行的系统。',
-  siteUrl: 'https://gry050820-ctrl.github.io',
+  siteUrl: 'https://yuri-ry.github.io',
   corridor: {
     eyebrow: '',
     headlineTop: '别在岸上看',
@@ -26,9 +26,9 @@ export const siteConfig = {
       '代码驱动的 4K 商业动效视频生产管线',
       '个人 AI 上下文系统与交互式前端原型',
     ],
-    githubUrl: 'https://github.com/gry050820-ctrl',
-    contactDisplay: 'github.com/gry050820-ctrl',
-    contactCopyValue: 'https://github.com/gry050820-ctrl',
+    githubUrl: 'https://github.com/yuri-ry',
+    contactDisplay: 'github.com/yuri-ry',
+    contactCopyValue: 'https://github.com/yuri-ry',
     resumePath: '/resume.pdf',
     hasResumeFile: false,
     resumePlaceholderNote:
