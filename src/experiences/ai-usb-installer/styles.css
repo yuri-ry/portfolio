@@ -1,0 +1,590 @@
+.usb-site {
+  --usb-ink: #261e16;
+  --usb-amber: #b45309;
+  --usb-orange: #f87820;
+  --usb-paper: #f5efe6;
+  --usb-text: #574b3f;
+  --usb-line: #bcae9b;
+  --usb-rule: 1px solid var(--usb-line);
+  --usb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --usb-gutter: clamp(32px, 3.4vw, 48px);
+  background: transparent;
+  color: var(--usb-ink);
+  font-family: 'Helvetica Neue', var(--font-sans);
+  padding-inline: 4%;
+}
+.usb-manual {
+  max-width: 1152px;
+  margin-inline: auto;
+}
+.usb-site button { cursor: pointer; }
+.usb-site :is(button, a) {
+  transition: color .25s, background-color .25s, transform .2s var(--usb-ease);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.usb-site :is(button, a):focus-visible { outline: 2px solid var(--usb-amber); outline-offset: 3px; }
+.usb-site :is(button, a):active { transform: scale(0.98); }
+.usb-site .usb-mono {
+  font: 600 12px/1.4 var(--font-mono);
+  letter-spacing: .07em;
+  font-variant-numeric: tabular-nums;
+}
+.usb-nav, .usb-sheet {
+  position: relative;
+  background: rgba(253, 249, 242, 0.80);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 1px solid #71553347;
+  border-radius: 3px;
+  box-shadow: 0 2px 2px #59412710, 0 4px 0 -1px #f9f2e7, 0 5px 1px -1px #80644652,
+              0 16px 32px -22px #65432866;
+}
+.usb-sheet {
+  scroll-margin-top: 154px;
+  margin-top: 54px;
+  padding: 38px var(--usb-gutter) 48px calc(var(--usb-gutter) + 22px);
+}
+.usb-sheet::before, .usb-nav::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--yuzu-grain-svg);
+  background-size: 176px;
+  mix-blend-mode: multiply;
+  opacity: .074;
+}
+.usb-sheet::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 37px;
+  border-right: 1px solid #9c7c5342;
+  background:
+    radial-gradient(circle, #e2d6c5 3px, #ad9d87 4px, #fffaf2 5px, transparent 6px) center 4px / 20px 42px repeat-y,
+    linear-gradient(to right, #c0a78326, #fff7e94d 78%, #b59b7521);
+  box-shadow: 1px 0 #fffdf7;
+  pointer-events: none;
+}
+.usb-nav {
+  z-index: 5;
+  position: sticky;
+  top: 74px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 26px;
+  background-color: rgba(253, 249, 242, .95);
+  border-bottom: 2px solid var(--usb-ink);
+  border-radius: 4px 4px 0 0;
+  box-shadow: 0 4px 12px -7px #42250b42;
+}
+.usb-brand, .usb-track :is(a, button), .usb-play, .usb-eyebrow,
+.usb-byline, .usb-folio, .usb-instruction, .usb-quote, .usb-colophon,
+.usb-notes strong, .usb-scope header, .usb-message, .usb-cutaway h4,
+.usb-decisions :is(p, h3), .usb-scope > p {
+  display: flex;
+  align-items: center;
+}
+.usb-brand { gap: 10px; font: 800 20px/1 'Helvetica Neue', var(--font-sans); letter-spacing: -.05em; }
+.usb-brand svg { color: #e66212; }
+.usb-brand small { display: block; font: 600 9px/1.3 var(--font-mono); letter-spacing: .06em; margin-top: 3px; }
+.usb-barcode {
+  width: 114px;
+  height: 31px;
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px,
+    currentColor 4px 5px, transparent 5px 7px, currentColor 7px 10px, transparent 10px 12px,
+    currentColor 12px 13px, transparent 13px 16px, currentColor 16px 20px, transparent 20px 22px);
+}
+.usb-track {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  --usb-inset: 0px;
+}
+.usb-track :is(a, button) {
+  min-width: 0;
+  justify-content: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--usb-text);
+}
+.usb-track :is(a, button) > span { font: 500 13px/1 var(--font-mono); }
+.usb-indicator {
+  position: absolute;
+  z-index: -1;
+  inset: var(--usb-inset) auto var(--usb-inset) 0;
+  background: var(--usb-ink);
+  border-radius: 4px;
+  pointer-events: none;
+  transition: transform .56s var(--usb-ease), width .56s var(--usb-ease);
+}
+.usb-links { flex: 1; max-width: 612px; }
+.usb-links a { min-height: 41px; }
+.usb-track :is(button, a):hover { color: var(--usb-amber); }
+.usb-links a[aria-current], .usb-selector button[aria-pressed='true'] { color: #fff9ef; }
+.usb-links a[aria-current] span, .usb-selector button[aria-pressed='true'] span { color: #ff9f56; }
+
+/* Cover plate and the three-position switch */
+.usb-cover {
+  padding-top: 34px;
+  padding-bottom: 36px;
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+  margin-top: 0;
+}
+.usb-spread {
+  display: grid;
+  grid-template-columns: 41% 59%;
+  align-items: center;
+  margin-bottom: 28px;
+}
+.usb-eyebrow {
+  gap: 11px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: .06em;
+}
+.usb-eyebrow span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 25px;
+  background: var(--usb-amber);
+  color: #fffaf1;
+  border-radius: 2px;
+  font: 600 14px/1 var(--font-mono);
+  letter-spacing: 0;
+}
+.usb-title h1 {
+  margin: 24px 0 20px -3px;
+  font-size: clamp(42px, 5.03vw, 68px);
+  line-height: 1.085;
+  font-weight: 760;
+  letter-spacing: -.062em;
+}
+.usb-title h1 i {
+  display: inline-block;
+  width: .14em;
+  height: .14em;
+  margin-left: .085em;
+  background: var(--usb-orange);
+}
+.usb-thesis {
+  font-size: clamp(18px, 1.6vw, 23px);
+  font-weight: 530;
+  line-height: 1.5;
+  letter-spacing: -.02em;
+}
+.usb-thesis strong { font-weight: 680; color: var(--usb-amber); }
+.usb-byline { gap: 8px; font-size: 13px; margin-top: 24px; color: var(--usb-text); }
+.usb-byline span { color: var(--usb-amber); }
+.usb-grid {
+  background-color: #e8dac337;
+  background-image: linear-gradient(#93734e18 1px, transparent 1px), linear-gradient(90deg, #93734e18 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: center;
+}
+.usb-figure {
+  position: relative;
+  border: 1px solid #99846994;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.usb-figure figcaption {
+  position: absolute;
+  top: 6%;
+  left: 5%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.usb-figure figcaption i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--usb-orange);
+  box-shadow: inset 0 0 0 1px #9c3a08, 0 0 0 3px #fa842928;
+}
+.usb-hardware { width: 100%; display: block; }
+.usb-play {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  min-height: 36px;
+  padding-inline: 14px;
+  gap: 7px;
+  border-radius: 4px;
+  border: 1px solid #90816e;
+  background: linear-gradient(#fffdf6, #f3ecdf);
+  box-shadow: 0 2px #ae9f8b, 0 3px 5px #261e1626;
+  font-weight: 650;
+  font-size: 12px;
+}
+.usb-play:hover { color: var(--usb-amber); border-color: currentColor; }
+.usb-play:active { box-shadow: inset 0 1px 3px #63442047; }
+.usb-switch {
+  --usb-inset: 5px;
+  padding: var(--usb-inset);
+  grid-template-columns: 1fr 1.2fr 1fr;
+  background: linear-gradient(#ded3c3, #ede5d9 70%);
+  border: 1px solid #ab9b85;
+  box-shadow: inset 0 2px 4px #452e1724, 0 1px #fffef8;
+  border-radius: 8px;
+}
+.usb-switch .usb-indicator {
+  background: linear-gradient(#ff9b4a, #fb791e);
+  border: 1px solid #b64b04;
+  border-radius: 5px;
+  box-shadow: inset 0 1px #ffcc91, 0 2px #ac4704, 0 4px 5px #5f351d42;
+}
+.usb-switch button {
+  padding: 0 9%;
+  min-height: 66px;
+  gap: 16px;
+  font-size: clamp(14px, 1.13vw, 16px);
+}
+.usb-switch button > span { font: 500 24px/1 'Helvetica Neue', var(--font-sans); letter-spacing: -.04em; }
+.usb-switch button svg { margin-left: auto; flex-shrink: 0; }
+.usb-switch button[aria-pressed='true'] { color: #271709; }
+.usb-instruction {
+  gap: 22px;
+  line-height: 1.8;
+  padding: 22px 0 26px;
+  color: var(--usb-text);
+  font-size: 15px;
+}
+.usb-instruction b { color: var(--usb-amber); white-space: nowrap; }
+.usb-specs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 2px solid var(--usb-ink);
+  padding-top: 23px;
+}
+.usb-specs > div { padding-inline: 24px; border-left: var(--usb-rule); }
+.usb-specs > div:first-child { padding-left: 0; border: 0; }
+.usb-specs > div:last-child { padding-right: 0; }
+.usb-specs dt { font-size: 13px; font-weight: 600; }
+.usb-specs dt span { font: 600 12px var(--font-mono); margin-right: 10px; color: var(--usb-amber); }
+.usb-specs dd:first-of-type { margin: 10px 0 8px; font-weight: 680; font-size: clamp(26px, 2.45vw, 35px); letter-spacing: -.045em; line-height: 1.2; }
+.usb-specs dd:last-of-type { font-size: 14px; line-height: 1.75; color: var(--usb-text); }
+
+/* Printed chapter furniture */
+.usb-folio, .usb-colophon { gap: 20px; }
+.usb-folio > i {
+  flex: 1;
+  height: 11px;
+  border-top: 1px solid #8e7d66;
+  background: repeating-linear-gradient(90deg, #8e7d66 0 1px, transparent 1px 40px),
+              repeating-linear-gradient(90deg, #a49277 0 1px, transparent 1px 8px) top left / 100% 5px no-repeat;
+}
+.usb-folio .usb-mono, .usb-colophon { color: var(--usb-text); }
+.usb-sheet h2 {
+  margin: 38px 0 20px;
+  font-size: clamp(34px, 3.45vw, 49px);
+  font-weight: 680;
+  line-height: 1.23;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.usb-sheet h2 em { color: var(--usb-amber); font-style: normal; }
+.usb-sheet h3 { font-size: clamp(18px, 1.5vw, 21px); font-weight: 650; line-height: 1.5; letter-spacing: -.025em; }
+.usb-intro, .usb-notes p, .usb-cutaway p, .usb-annotation p, .usb-decisions p, .usb-scope p {
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--usb-text);
+}
+.usb-intro { max-width: 48em; font-size: 17px; }
+.usb-notes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 36px;
+  border-block: var(--usb-rule);
+}
+.usb-notes > div {
+  display: flex;
+  flex-direction: column;
+  padding: 0 24px 28px;
+  border-left: var(--usb-rule);
+}
+.usb-notes > div:first-child { border-left: 0; padding-left: 0; }
+.usb-notes > div:last-child { padding-right: 0; }
+.usb-notes .usb-grid {
+  position: relative;
+  margin: 0 -24px 22px;
+  border-bottom: var(--usb-rule);
+}
+.usb-notes > div:first-child .usb-grid { margin-left: 0; }
+.usb-notes > div:last-child .usb-grid { margin-right: 0; }
+.usb-plate { display: block; margin: 12px auto; width: min(96%, 288px); }
+.usb-notes .usb-mono { position: absolute; top: 16px; left: 16px; color: var(--usb-amber); }
+.usb-notes p { margin: 12px 0 22px; font-size: 15px; }
+.usb-notes strong { margin-top: auto; gap: 6px; font-size: 14px; line-height: 1.6; color: var(--usb-amber); }
+.usb-notes strong svg { flex-shrink: 0; }
+.usb-quote { gap: 24px; margin-top: 36px; }
+.usb-quote span { font: bold 94px/.5 Georgia, serif; height: 34px; color: var(--usb-orange); }
+.usb-quote p { font-size: clamp(24px, 2.5vw, 36px); letter-spacing: -.04em; font-weight: 650; }
+.usb-quote small { margin-left: auto; font-size: 14px; color: var(--usb-text); }
+.usb-quote small::before { content: ''; display: inline-block; width: 40px; border-top: var(--usb-rule); margin-right: 14px; vertical-align: middle; }
+
+/* Exploded view and path comparison */
+.usb-selector {
+  margin-top: 34px;
+  border: 1px solid #a99a85;
+  border-radius: 5px 5px 0 0;
+  background: #e9decd9c;
+  --usb-inset: 4px;
+  padding: var(--usb-inset);
+}
+.usb-selector button { min-height: 50px; font-size: 15px; }
+.usb-cutaway {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  border: var(--usb-rule);
+  border-top: 0;
+  background: #fffdf65e;
+}
+.usb-cutaway figure { position: relative; display: grid; align-items: center; border-right: var(--usb-rule); padding-bottom: 24px; }
+.usb-cutaway figcaption { position: absolute; bottom: 15px; left: 20px; color: var(--usb-text); }
+.usb-layers { width: 100%; display: block; }
+.usb-layers [data-selected] {
+  --usb-face: #fff9ed;
+  --usb-edge: #cfc0aa;
+  color: #73624f;
+  font-weight: 530;
+}
+.usb-layers [data-selected='true'] {
+  --usb-face: #ff963e;
+  --usb-edge: #df6411;
+  color: #873d08;
+  font-weight: 700;
+}
+.usb-layer { transition: transform .5s var(--usb-ease); }
+.usb-layer path { transition: fill .35s; }
+.usb-layers [data-selected='true'] .usb-layer { transform: translateX(-13px); }
+.usb-cutaway > div { padding: 32px 6%; min-height: 428px; align-self: center; }
+.usb-cutaway h3 { font-size: clamp(22px, 1.85vw, 26px); }
+.usb-cutaway h4, .usb-decisions :is(p, h3) { gap: 10px; }
+.usb-cutaway h4 { margin: 21px 0 8px; font-size: 15px; font-weight: 650; }
+.usb-cutaway h4 span, .usb-decisions :is(p, h3) span {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font: 600 13px var(--font-mono);
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+.usb-cutaway h4:last-of-type, .usb-decisions h3 { color: var(--usb-amber); }
+.usb-cutaway h4:last-of-type span, .usb-decisions h3 span { background: var(--usb-amber); color: #fff9f0; border-color: var(--usb-amber); }
+.usb-cutaway p { font-size: 15px; line-height: 1.8; }
+.usb-message {
+  margin-top: 21px;
+  padding: 12px 14px;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  background: #f8e6ce;
+  border-left: 3px solid var(--usb-amber);
+}
+.usb-message svg { color: var(--usb-amber); flex-shrink: 0; }
+.usb-annotation { display: grid; grid-template-columns: 23% 1fr; border-top: 1px dashed #ac9477; margin-top: 34px; padding-top: 24px; }
+.usb-annotation b { font-size: 18px; line-height: 1.75; }
+
+/* Decision register */
+.usb-decisions { border-block: 2px solid var(--usb-ink); margin-top: 36px; }
+.usb-decisions > div {
+  display: grid;
+  grid-template-columns: 12% 36% 1fr;
+  align-items: center;
+  padding-block: 28px;
+}
+.usb-decisions > div + div { border-top: var(--usb-rule); }
+.usb-decisions > div > div { padding-right: 16px; }
+.usb-decisions .usb-mono { color: var(--usb-text); }
+.usb-decisions h3 { margin-top: 10px; font-size: clamp(16px, 1.4vw, 20px); }
+.usb-decisions h3 svg { flex-shrink: 0; }
+.usb-decisions p { font-size: 15px; }
+.usb-decisions > div > p { border-left: var(--usb-rule); padding-left: 28px; }
+.usb-scope {
+  margin-top: 38px;
+  border: 1px solid #b09c80;
+  background: #ebdfcc70;
+  padding: 28px 32px;
+}
+.usb-scope header { gap: 12px; margin-bottom: 20px; }
+.usb-scope > div { display: grid; grid-template-columns: 1fr 1fr; gap: 5%; }
+.usb-scope p { font-size: 15px; }
+.usb-scope b { color: var(--usb-ink); }
+.usb-scope > div b { display: block; font-size: 17px; margin-bottom: 3px; }
+.usb-scope > p { align-items: baseline; gap: 12px; border-top: 1px dashed #ab9478; margin-top: 20px; padding-top: 18px; }
+.usb-scope > p b, .usb-scope > p svg { color: var(--usb-amber); flex-shrink: 0; }
+.usb-scope > p svg { align-self: flex-start; margin-top: 5px; }
+.usb-colophon { margin-top: 32px; font-weight: 550; font-size: 13px; }
+.usb-colophon i { flex: 1; border-top: var(--usb-rule); }
+.usb-site > nav a { border-radius: 4px; background: rgba(253, 249, 242, .8) !important; }
+.usb-site > nav strong { font-family: inherit; }
+
+/* The plug rests outside the socket until the first stage plays. */
+.usb-drive[data-docked='false'] {
+  transform: translate(-122px, 56.12px);
+  animation: usb-dock 5.6s var(--usb-ease) both;
+}
+.usb-pulse { stroke-dasharray: 38 320; animation: usb-current 2.4s linear infinite; }
+.usb-led, .usb-chip, .usb-guide { animation: usb-power 1.8s ease-in-out infinite; }
+.usb-cover[data-playing='false'] .usb-hardware :is(.usb-drive, .usb-pulse, .usb-led, .usb-chip, .usb-guide) {
+  animation-play-state: paused;
+}
+.usb-site [data-direction='-1'] { --usb-offset: -12px; }
+.usb-glide { animation: usb-glide .48s var(--usb-ease) both; transform-origin: center; transform-box: fill-box; }
+@keyframes usb-dock {
+  0%, 45% { transform: translate(-122px, 56.12px); }
+  72%, 100% { transform: translate(0, 0); }
+}
+@keyframes usb-current { to { stroke-dashoffset: -358; } }
+@keyframes usb-power { 50% { opacity: .32; } }
+@keyframes usb-glide {
+  from { opacity: 0; transform: translate3d(var(--usb-offset, 12px), 0, 0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@media (max-width: 1060px) {
+  .usb-site { padding-inline: 3%; --usb-gutter: 28px; }
+  .usb-nav { padding-inline: 18px; gap: 16px; }
+  .usb-barcode { width: 76px; }
+  .usb-track :is(a, button) { gap: 8px; }
+  .usb-title h1 { margin-block: 16px; }
+  .usb-byline { margin-top: 16px; gap: 6px; font-size: 12px; }
+  .usb-play { min-height: 32px; bottom: 8px; right: 8px; padding-inline: 10px; }
+  .usb-switch button { padding-inline: 6%; }
+  .usb-switch button svg { width: 20px; }
+  .usb-specs > div { padding-inline: 16px; }
+  .usb-notes > div { padding-inline: 16px; }
+  .usb-notes .usb-grid { margin-inline: -16px; }
+  .usb-cutaway { grid-template-columns: 40% 60%; }
+  .usb-cutaway > div { padding: 24px; min-height: 440px; }
+  .usb-decisions > div { grid-template-columns: 11% 39% 1fr; }
+  .usb-decisions > div > p { padding-left: 20px; }
+}
+@media (max-width: 880px) {
+  .usb-nav { gap: 10px; }
+  .usb-barcode, .usb-switch button svg { display: none; }
+  .usb-title h1 { font-size: 4.9vw; }
+  .usb-title .usb-eyebrow, .usb-links a { font-size: 13px; }
+  .usb-thesis { font-size: 17px; }
+  .usb-spread { grid-template-columns: 40% 60%; }
+  .usb-switch button { min-height: 56px; }
+  .usb-specs dd:last-of-type, .usb-notes p { font-size: 14px; }
+  .usb-notes strong { align-items: flex-start; font-size: 13px; }
+  .usb-notes strong svg { margin-top: 2px; }
+  .usb-instruction { font-size: 14px; gap: 16px; }
+  .usb-cutaway > div { min-height: 465px; }
+  .usb-decisions > div { grid-template-columns: 43% 57%; }
+  .usb-decisions .usb-mono { grid-column: 1 / -1; margin-bottom: 12px; }
+  .usb-annotation { grid-template-columns: 27% 1fr; }
+}
+
+@media (max-width: 740px) {
+  .usb-site { --usb-gutter: clamp(16px, 4.6vw, 26px); padding-inline: 3.2%; }
+  .usb-nav { top: 70px; padding: 6px; }
+  .usb-brand, .usb-sheet::after { display: none; }
+  .usb-links { max-width: none; }
+  .usb-track :is(a, button) { flex-direction: column; gap: 5px; font-size: 12px; line-height: 1.4; }
+  .usb-links a { min-height: 49px; }
+  .usb-links a span, .usb-selector button span { font-size: 12px; }
+  .usb-sheet {
+    padding: 24px var(--usb-gutter) 28px;
+    scroll-margin-top: 142px;
+    margin-top: 32px;
+  }
+  .usb-cover { margin-top: 0; padding-top: 20px; }
+  .usb-spread { display: block; margin-bottom: 16px; }
+  .usb-title { display: grid; grid-template-columns: 53% 47%; align-items: center; row-gap: 14px; margin-bottom: 18px; }
+  .usb-title .usb-eyebrow, .usb-byline { grid-column: 1 / -1; }
+  .usb-title h1 { font-size: clamp(28px, 6.9vw, 48px); line-height: 1.18; letter-spacing: -.055em; margin: 0; }
+  .usb-thesis { font-size: clamp(13px, 3.35vw, 19px); line-height: 1.65; letter-spacing: -.035em; }
+  .usb-byline { margin: 0; font-size: 11px; }
+  .usb-figure .usb-mono { font-size: 10px; gap: 6px; }
+  .usb-figure figcaption i { width: 6px; height: 6px; }
+  .usb-play { font-size: 11px; min-height: 32px; padding-inline: 9px; gap: 5px; }
+  .usb-figure { padding-bottom: 12px; }
+  .usb-grid { background-size: 14px 14px; }
+  .usb-switch { --usb-inset: 4px; grid-template-columns: 1fr 1.15fr 1fr; }
+  .usb-switch button { min-height: 75px; padding-inline: 4px; justify-content: flex-start; padding-block: 8px; }
+  .usb-switch button > span { font-size: 19px; }
+  .usb-switch button strong { max-width: 7em; text-wrap: balance; }
+  .usb-instruction { gap: 10px; padding: 18px 0; align-items: baseline; }
+  .usb-instruction .usb-mono { font-size: 11px; }
+  .usb-specs { grid-template-columns: 1fr 1fr; padding-top: 18px; row-gap: 22px; }
+  .usb-specs > div:nth-child(odd) { padding-inline: 0 14px; border-left: 0; }
+  .usb-specs > div:nth-child(even) { padding-inline: 0 0; padding-left: 14px; }
+  .usb-specs dd:first-of-type { font-size: 25px; margin-block: 6px; }
+  .usb-specs dd:last-of-type { font-size: 13px; }
+  .usb-specs dt, .usb-specs dt span { font-size: 12px; }
+  .usb-specs dt span { margin-right: 6px; }
+  .usb-folio, .usb-colophon { gap: 12px; }
+  .usb-eyebrow { font-size: 13px; gap: 8px; }
+  .usb-folio .usb-mono, .usb-colophon .usb-mono { font-size: 10px; }
+  .usb-sheet h2 { font-size: clamp(27px, 6.6vw, 34px); line-height: 1.32; margin: 25px 0 14px; }
+  .usb-intro, .usb-notes p, .usb-annotation p, .usb-scope p, .usb-decisions p { font-size: 15px; line-height: 1.85; }
+  .usb-notes, .usb-cutaway, .usb-annotation, .usb-decisions > div, .usb-scope > div { display: block; }
+  .usb-notes { margin-top: 24px; }
+  .usb-notes > div { padding: 0 0 24px; border: 0; }
+  .usb-notes > div + div { border-top: var(--usb-rule); }
+  .usb-notes .usb-grid { margin: 0 0 18px; }
+  .usb-plate { margin-block: 6px; width: 240px; }
+  .usb-notes p { margin: 8px 0 12px; }
+  .usb-notes strong { font-size: 14px; }
+  .usb-quote { gap: 10px; margin-top: 24px; }
+  .usb-quote span { font-size: 60px; height: 22px; }
+  .usb-quote p { font-size: clamp(18px, 5vw, 26px); }
+  .usb-quote small { display: none; }
+  .usb-selector { margin-top: 24px; --usb-inset: 3px; }
+  .usb-selector button { min-height: 56px; }
+  .usb-cutaway figure { border-right: 0; border-bottom: var(--usb-rule); padding-bottom: 20px; justify-items: center; }
+  .usb-layers { max-width: 324px; }
+  .usb-cutaway .usb-mono { font-size: 10px; bottom: 10px; left: 14px; }
+  .usb-cutaway > div { padding: 20px 16px; min-height: 0; }
+  .usb-cutaway h3 { font-size: 19px; }
+  .usb-cutaway h4 { margin-top: 18px; }
+  .usb-message { padding: 11px 9px; gap: 8px; font-size: 13px; }
+  .usb-annotation { padding-top: 18px; margin-top: 22px; }
+  .usb-annotation p { margin-top: 6px; }
+  .usb-decisions { margin-top: 24px; }
+  .usb-decisions > div { padding-block: 20px; }
+  .usb-decisions .usb-mono { display: block; margin-bottom: 14px; }
+  .usb-decisions > div > div { padding-right: 0; }
+  .usb-decisions > div > p { padding: 0; border: 0; margin-top: 12px; }
+  .usb-decisions h3 { font-size: 17px; }
+  .usb-scope { margin-top: 24px; padding: 20px 16px; }
+  .usb-scope header { margin-bottom: 14px; }
+  .usb-scope > div p + p { margin-top: 14px; }
+  .usb-scope > p { display: block; margin-top: 16px; padding-top: 14px; }
+  .usb-scope > p b { display: block; margin-bottom: 5px; }
+  .usb-scope > p svg { display: none; }
+  .usb-colophon { margin-top: 24px; }
+  .usb-site > nav { margin-top: 42px; }
+}
+@media (max-width: 370px) {
+  .usb-title { display: block; }
+  .usb-title h1 { font-size: 36px; margin: 16px 0 10px; }
+  .usb-thesis { font-size: 15px; }
+  .usb-thesis br { display: none; }
+  .usb-byline { margin-top: 10px; }
+  .usb-selector button { font-size: 11px; }
+  .usb-switch button { font-size: 11px; }
+  .usb-switch button strong { max-width: 5em; }
+  .usb-decisions h3 { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usb-site *, .usb-site *::before, .usb-site *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .usb-site :is(button, a):active, .usb-site > nav a:hover { transform: none; translate: none; }
+}

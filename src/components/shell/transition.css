@@ -1,0 +1,156 @@
+/* V11.6 Pure-GPU CSS Compositor Bubble Transition Keyframes
+ * Animates strictly full `transform` + `opacity` so Chrome runs on the compositor thread
+ * off the JS main thread (unlike Framer Motion v12 standalone `scale` / `x` / `y`).
+ */
+
+@keyframes yuzu-bubble-expand {
+  0% {
+    transform: scale(var(--s0, 0.8)) translateZ(0);
+    opacity: 0.78;
+  }
+  18% {
+    transform: scale(var(--s1, 1.05)) translateZ(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(var(--s2, 14)) translateZ(0);
+    opacity: 1;
+  }
+}
+
+@keyframes yuzu-veil-fade {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes yuzu-ring-primary {
+  0% {
+    transform: scale(0.96) translateZ(0);
+    opacity: 0.95;
+  }
+  20% {
+    transform: scale(1.18) translateZ(0);
+    opacity: 0.88;
+  }
+  100% {
+    transform: scale(3.05) translateZ(0);
+    opacity: 0;
+  }
+}
+
+@keyframes yuzu-ring-secondary {
+  0% {
+    transform: scale(1) translateZ(0);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(2.4) translateZ(0);
+    opacity: 0;
+  }
+}
+
+@keyframes yuzu-bead-pop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.55);
+    opacity: 0.95;
+  }
+  45% {
+    transform: translate3d(calc(var(--dx, 0px) * 0.65), calc(var(--dy, 0px) * 0.65), 0) scale(1.12);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes yuzu-return-contract {
+  0% {
+    transform: scale(var(--s-full, 14)) translateZ(0);
+    opacity: 1;
+  }
+  76% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(var(--s-bubble, 0.9)) translateZ(0);
+    opacity: 0;
+  }
+}
+
+@keyframes yuzu-return-rim {
+  0% {
+    transform: scale(2.1) translateZ(0);
+    opacity: 0;
+  }
+  68% {
+    transform: scale(1.04) translateZ(0);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1) translateZ(0);
+    opacity: 0;
+  }
+}
+
+@keyframes yuzu-slow-pulse {
+  0%,
+  100% {
+    transform: scale(0.88) translateZ(0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.16) translateZ(0);
+    opacity: 0.95;
+  }
+}
+
+.yuzu-entry-circle {
+  animation: yuzu-bubble-expand 260ms cubic-bezier(0.2, 0.9, 0.24, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.yuzu-veil-revealing {
+  animation: yuzu-veil-fade 220ms ease-out forwards;
+  will-change: opacity;
+}
+
+.yuzu-ring-1 {
+  animation: yuzu-ring-primary 360ms cubic-bezier(0.2, 0.9, 0.24, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.yuzu-ring-2 {
+  animation: yuzu-ring-secondary 340ms cubic-bezier(0.2, 0.9, 0.24, 1) 35ms both;
+  will-change: transform, opacity;
+}
+
+.yuzu-bead {
+  animation: yuzu-bead-pop 340ms ease-out var(--delay, 25ms) both;
+  will-change: transform, opacity;
+}
+
+.yuzu-return-circle-hold {
+  transform: scale(var(--s-full, 14)) translateZ(0);
+  opacity: 1;
+  will-change: transform, opacity;
+}
+
+.yuzu-return-circle-settle {
+  animation: yuzu-return-contract 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.yuzu-return-rim-ring {
+  animation: yuzu-return-rim 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.yuzu-slow-dot {
+  animation: yuzu-slow-pulse 1.35s ease-in-out infinite;
+  will-change: transform, opacity;
+}

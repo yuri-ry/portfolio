@@ -1,0 +1,134 @@
+/* ==========================================================================
+   Architectural Yuzu Design Tokens
+   深苔墨黑光廊 (#0B100D) -> 破晓微纹宣纸暖白 (#F6F5F0) + 4 套详情 Theme
+   零外链字体，确保国内无代理环境与移动扫码秒开
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-display: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC",
+    "Iowan Old Style", Georgia, serif;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
+    "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas,
+    ui-monospace, monospace;
+
+  /* Architectural Yuzu Core Palette */
+  --yuzu-ink-deep: #0b100d;
+  --yuzu-ink-elevated: #131b16;
+  --yuzu-ink-border: rgba(217, 234, 78, 0.22);
+  --yuzu-ink-text: #f2f4ec;
+  --yuzu-ink-muted: #a9b5aa;
+
+  --yuzu-zest: #d9ea4e;
+  --yuzu-gold: #e7c84b;
+  --yuzu-moss: #5b7a11;
+
+  --yuzu-paper: #f6f5f0;
+  --yuzu-paper-elevated: #ffffff;
+  --yuzu-paper-subtle: #eceae0;
+  --yuzu-paper-border: rgba(20, 28, 23, 0.11);
+  --yuzu-paper-text: #141c17;
+  --yuzu-paper-muted: #4a564e;
+
+  /* Focus Ring */
+  --yuzu-focus-light: #3d5a08;
+  --yuzu-focus-dark: #d9ea4e;
+
+  /* Fine Grain Texture (inline SVG, zero network requests) */
+  --yuzu-grain-svg: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+
+  /* Default Project Scope Tokens (fallback: citrus-editorial) */
+  --proj-bg: #f6f5f0;
+  --proj-surface: #eceae0;
+  --proj-surface-strong: #ffffff;
+  --proj-fg: #141c17;
+  --proj-muted: #4a564e;
+  --proj-border: rgba(20, 28, 23, 0.12);
+  --proj-accent: #5b7a11;
+  --proj-accent-soft: rgba(91, 122, 17, 0.12);
+}
+
+/* Theme 1: Citrus Editorial (宣纸编辑画廊) */
+[data-project-theme="citrus-editorial"] {
+  --proj-bg: #f6f5f0;
+  --proj-surface: #eceae0;
+  --proj-surface-strong: #ffffff;
+  --proj-fg: #141c17;
+  --proj-muted: #46534a;
+  --proj-border: rgba(20, 28, 23, 0.12);
+  --proj-accent: #5b7a11;
+  --proj-accent-soft: rgba(91, 122, 17, 0.12);
+}
+
+/* Theme 2: Obsidian Terminal (暗房监视器) */
+[data-project-theme="obsidian-terminal"] {
+  --proj-bg: #0b0d10;
+  --proj-surface: #14181f;
+  --proj-surface-strong: #1a2029;
+  --proj-fg: #f3f5f8;
+  --proj-muted: #9ca6b4;
+  --proj-border: rgba(243, 245, 248, 0.14);
+  --proj-accent: #f59e0b;
+  --proj-accent-soft: rgba(245, 158, 11, 0.14);
+}
+
+/* Theme 3: Blueprint Lab (工程蓝图工作台) */
+[data-project-theme="blueprint-lab"] {
+  --proj-bg: #eff4f9;
+  --proj-surface: #e3ecf5;
+  --proj-surface-strong: #ffffff;
+  --proj-fg: #0f1f33;
+  --proj-muted: #425870;
+  --proj-border: rgba(15, 31, 51, 0.14);
+  --proj-accent: #1d4ed8;
+  --proj-accent-soft: rgba(29, 78, 216, 0.11);
+}
+
+/* Theme 4: Warm Paper (暖砂手记叙事) */
+[data-project-theme="warm-paper"] {
+  --proj-bg: #f5efe6;
+  --proj-surface: #eae0d2;
+  --proj-surface-strong: #fcf9f4;
+  --proj-fg: #241c16;
+  --proj-muted: #5a4d42;
+  --proj-border: rgba(36, 28, 22, 0.13);
+  --proj-accent: #b45309;
+  --proj-accent-soft: rgba(180, 83, 9, 0.12);
+}
+
+/* Theme 5: Magazine Ivory (国际商业专刊) */
+[data-project-theme="magazine-ivory"] {
+  --proj-bg: #f8f7f4;
+  --proj-surface: #efece6;
+  --proj-surface-strong: #ffffff;
+  --proj-fg: #121519;
+  --proj-muted: #4e5661;
+  --proj-border: rgba(18, 21, 25, 0.14);
+  --proj-accent: #0f766e;
+  --proj-accent-soft: rgba(15, 118, 110, 0.11);
+}
+
+/* Theme 6: Studio Slate (桌面工坊暗板) */
+[data-project-theme="studio-slate"] {
+  --proj-bg: #101216;
+  --proj-surface: #181b21;
+  --proj-surface-strong: #20242c;
+  --proj-fg: #f5f7fa;
+  --proj-muted: #9aa2b0;
+  --proj-border: rgba(255, 255, 255, 0.12);
+  --proj-accent: #f97316;
+  --proj-accent-soft: rgba(249, 115, 22, 0.15);
+}
+
+/* Theme 7: Lab Mint (薄荷工科实验台) */
+[data-project-theme="lab-mint"] {
+  --proj-bg: #f0f7f5;
+  --proj-surface: #e2efea;
+  --proj-surface-strong: #ffffff;
+  --proj-fg: #0e2421;
+  --proj-muted: #3f625b;
+  --proj-border: rgba(14, 36, 33, 0.13);
+  --proj-accent: #059669;
+  --proj-accent-soft: rgba(5, 150, 105, 0.12);
+}

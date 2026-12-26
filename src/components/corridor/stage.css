@@ -1,0 +1,309 @@
+:root {
+  --dive-gallery-bg: #0d6ea8;
+  --dive-run: 820dvh;
+  --gallery-tail: 200dvh;
+}
+
+.passage {
+  position: relative;
+  height: calc(var(--dive-run) + 100dvh);
+  margin-bottom: -100dvh;
+  z-index: 20;
+  color: #fffef7;
+}
+
+.viewfinder {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.summer-stage,
+.fallback-world,
+.macro-layer {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+.summer-stage {
+  background: transparent;
+}
+
+.summer-stage[data-webgl='true'] {
+  background: none;
+}
+
+.fallback-world {
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+.fallback-sky {
+  position: absolute;
+  inset: 0 0 38% 0;
+  background: linear-gradient(180deg, #1b7be0 0%, #58b8f5 58%, #d8f3ff 100%);
+}
+
+.fallback-sun {
+  position: absolute;
+  top: -8vmin;
+  right: -4vmin;
+  width: 56vmin;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    #fffef4 0%,
+    #fff7c6 14%,
+    #ffd76e88 34%,
+    #ffd76e22 58%,
+    transparent 74%
+  );
+}
+
+.fallback-cloud {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+}
+
+.fallback-cloud-left {
+  left: -4%;
+  top: 2%;
+  width: min(64vw, 760px);
+}
+
+.fallback-cloud-right {
+  right: -5%;
+  top: 6%;
+  width: min(56vw, 660px);
+}
+
+.fallback-island {
+  position: absolute;
+  left: -1%;
+  top: 52.5%;
+  width: min(26vw, 360px);
+  height: auto;
+}
+
+.fallback-sea {
+  position: absolute;
+  inset: 61.8% 0 0 0;
+  background: linear-gradient(180deg, #127fc9 0%, #1bb5bd 38%, #53d7c6 72%, #c9ebd9 100%);
+}
+
+.fallback-shore {
+  position: absolute;
+  right: -8%;
+  bottom: -6%;
+  width: min(88vw, 1180px);
+  height: auto;
+  opacity: 0.92;
+}
+
+.macro-layer > div {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--size);
+  transform: translate(-50%, -50%) rotate(var(--roll));
+}
+
+.macro-layer > div:nth-child(-n + 2) {
+  filter: blur(1.4px);
+}
+
+.macro-layer img {
+  width: 100%;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .macro-layer img {
+    animation: float-summer 8.5s ease-in-out infinite alternate;
+    animation-play-state: var(--drift-state, paused);
+  }
+  .macro-layer > div:nth-child(even) img {
+    animation-delay: -4.2s;
+    animation-duration: 7.2s;
+  }
+  .macro-layer > div:nth-child(3n) img {
+    animation-delay: -2.4s;
+    animation-duration: 6.2s;
+  }
+}
+
+@keyframes float-summer {
+  from {
+    transform: translate(-4px, 7px) rotate(-3deg);
+  }
+  to {
+    transform: translate(5px, -9px) rotate(4deg);
+  }
+}
+
+[data-line] {
+  will-change: transform, opacity;
+}
+
+/* High-transparency luminous warm-white typography with restrained azure atmospheric shadow */
+.invitation {
+  z-index: 2;
+  opacity: 0.96;
+  text-align: center;
+  position: relative;
+  margin-bottom: 15dvh;
+  padding-inline: 1.25rem;
+}
+
+.invitation p:first-child {
+  font-size: clamp(13px, 1.08vw, 18px);
+  letter-spacing: 0.26em;
+  color: rgba(255, 254, 247, 0.96);
+  font-weight: 500;
+  text-shadow:
+    0 2px 14px rgba(10, 58, 122, 0.45),
+    0 1px 4px rgba(10, 58, 122, 0.32);
+}
+
+.invitation h1 {
+  font-size: clamp(38px, min(5.4vw, 9.2vh), 102px);
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin: 2vh auto 2.2vh;
+  color: #fffef7;
+  text-shadow:
+    0 6px 28px rgba(14, 64, 128, 0.36),
+    0 2px 10px rgba(12, 72, 138, 0.3);
+}
+
+.invitation h1 span {
+  display: block;
+}
+
+.invitation h1 span + span {
+  color: #fff9db;
+}
+
+.invitation p:last-child {
+  color: #fffef6;
+  font-size: clamp(14px, 1.08vw, 18px);
+  letter-spacing: 0.04em;
+  line-height: 1.8;
+  font-weight: 500;
+  text-shadow:
+    0 2px 16px rgba(10, 62, 124, 0.52),
+    0 1px 4px rgba(10, 62, 124, 0.42);
+}
+
+.scroll-cue {
+  position: absolute;
+  bottom: 4.2dvh;
+  letter-spacing: 0.24em;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fffef7;
+  text-shadow:
+    0 2px 14px rgba(12, 66, 118, 0.62),
+    0 1px 4px rgba(12, 66, 118, 0.5);
+}
+
+.scroll-cue::after {
+  content: '';
+  display: block;
+  margin: 10px auto 0;
+  width: 1px;
+  height: 34px;
+  background: linear-gradient(rgba(255, 254, 247, 0.9), transparent);
+}
+
+/* Keep #gallery itself at hostTop + runLength for native and Lenis jumps.
+   Only the inner runway starts earlier, at the timeline's 78% breakpoint. */
+.gallery-section {
+  display: flow-root;
+  position: relative;
+  z-index: 30;
+}
+
+.gallery-runway {
+  position: relative;
+  margin-top: calc(-1 * var(--gallery-tail));
+}
+
+.gallery-sticky {
+  position: sticky;
+  top: 0;
+  overflow-x: clip;
+}
+
+.gallery-tail-spacer {
+  height: var(--gallery-tail);
+  pointer-events: none;
+}
+
+@media (max-width: 767px), (orientation: portrait) {
+  :root {
+    --dive-run: 580dvh;
+  }
+
+  .macro-layer > div {
+    left: var(--tx);
+    top: var(--ty);
+    width: var(--ts);
+    transform: translate(-50%, -50%) rotate(var(--tr));
+  }
+
+  .invitation {
+    margin-bottom: 6dvh;
+  }
+
+  .invitation h1 {
+    font-size: clamp(34px, 10.2vw, 58px);
+    line-height: 1.24;
+  }
+
+  .invitation p:first-child {
+    font-size: clamp(12px, 3.3vw, 16px);
+  }
+
+  .invitation p:last-child {
+    font-size: clamp(13px, 3.4vw, 17px);
+    margin: auto;
+    max-width: 20em;
+    text-wrap: balance;
+  }
+
+  .scroll-cue {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .passage {
+    height: 100dvh;
+    margin-bottom: 0;
+  }
+  .viewfinder {
+    position: relative;
+  }
+  .scroll-cue {
+    display: none;
+  }
+  .gallery-runway {
+    margin-top: 0;
+  }
+  .gallery-sticky {
+    position: relative;
+  }
+  .gallery-tail-spacer {
+    display: none;
+  }
+}

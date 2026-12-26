@@ -1,0 +1,300 @@
+.bubble-arena {
+  height: clamp(320px, min(62dvh, 100dvh - 332px), 620px);
+}
+@media (max-width: 1023px) {
+  .bubble-arena {
+    height: clamp(320px, 100dvh - 396px, 620px);
+  }
+}
+
+.project-lens {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 50%;
+  text-decoration: none;
+  background:
+    radial-gradient(ellipse at 36% 14%, rgba(156, 242, 255, 0.17), transparent 48%),
+    radial-gradient(circle at 54% 44%, rgba(7, 70, 130, 0.14) 34%, rgba(2, 59, 112, 0.34) 68%, rgba(88, 244, 252, 0.20) 78%);
+  text-align: center;
+  container-type: inline-size;
+  contain: layout paint style;
+  box-shadow:
+    0 0 0 1px rgba(195, 250, 255, 0.52),
+    0 16px 32px -12px rgba(0, 29, 69, 0.36),
+    0 0 14px -5px rgba(140, 238, 255, 0.26);
+  transition:
+    transform 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+    box-shadow 0.4s,
+    opacity 0.34s;
+}
+/* When live WebGL 3D refractive soap-bubble shell is active, keep DOM center crystal-transparent like background mini-bubbles */
+[data-gl-bubbles='true'] .project-lens {
+  background: transparent;
+  box-shadow: 0 16px 32px -14px rgba(1, 24, 52, 0.30);
+}
+[data-gl-bubbles='true'] .project-lens:is(:hover, :focus-visible) {
+  background: transparent;
+  box-shadow:
+    0 22px 42px -14px rgba(1, 24, 52, 0.38),
+    0 0 24px -6px var(--bubble-glow, rgba(164, 242, 255, 0.36));
+}
+[data-gl-bubbles='true'] .project-lens .meniscus,
+[data-gl-bubbles='true'] .project-lens::after,
+[data-gl-bubbles='true'] .emerge-node .project-lens::before {
+  opacity: 0;
+}
+[data-gl-bubbles='true'] .project-lens .meniscus {
+  opacity: 1;
+  background: radial-gradient(ellipse 64% 24% at 50% 80%, rgba(2, 34, 68, 0.14), transparent 76%);
+  box-shadow: none;
+}
+[data-gl-bubbles='true'] .project-lens .meniscus::before,
+[data-gl-bubbles='true'] .project-lens .meniscus::after {
+  display: none;
+}
+.project-lens img {
+  pointer-events: none;
+  position: absolute;
+  inset: 3% auto auto 18%;
+  width: 64%;
+  height: 64%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 7px #001f4680);
+}
+.project-lens img.cover {
+  object-fit: cover;
+  mask-image: radial-gradient(circle closest-side, black 50%, transparent 100%);
+}
+.meniscus {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 41% 10% at 55% 99%, #6ffaff96, transparent),
+    linear-gradient(transparent 49%, #00245055 68%, #001f505c 81%, transparent 97%);
+  box-shadow:
+    inset 1px 2px 2px #e2ffffe0,
+    inset -2px -1px 3px #a0fffbb3,
+    inset -5px 3px 11px #cdc4ff59,
+    inset 4px -4px 9px #81f8ff80;
+}
+.meniscus::before,
+.meniscus::after,
+.air-bubble::before {
+  content: '';
+  position: absolute;
+  inset: 4.5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 32% 9% at 50% 0%, #fff, #efffff91 36%, transparent 77%);
+  transform: rotate(-34deg);
+  border-top: 1.5px solid #ffffffe8;
+  mask-image: linear-gradient(black, transparent 25%);
+}
+.meniscus::after {
+  transform: rotate(155deg);
+  inset: 3%;
+  border-color: #ffedbbde;
+  opacity: 0.66;
+}
+.air-bubble {
+  background:
+    radial-gradient(circle at 28% 24%, #fff 0 3%, #dcffffba 4%, transparent 7%),
+    radial-gradient(ellipse 32% 12% at 60% 93%, #ffedb99c, transparent),
+    radial-gradient(circle closest-side, transparent 65%, #55efff30 86%, #b2faff99 98%);
+  box-shadow:
+    inset 0 1px 1px #efffffeb,
+    inset -1px -2px 3px #72fbff85,
+    0 2px 6px #01285336;
+}
+.air-bubble::before {
+  inset: 8%;
+  border-width: 1px;
+  transform: rotate(-17deg);
+}
+.glass-caption {
+  position: absolute;
+  z-index: 2;
+  bottom: 16%;
+  left: 11%;
+  width: 78%;
+  color: #f7fcff;
+  text-shadow: 0 1px 3px #002b59, 0 2px 8px #0023418f;
+  text-wrap: balance;
+  line-height: 1.22;
+}
+.glass-caption small {
+  display: block;
+  color: #c4ebff;
+  font-size: clamp(10px, 4.4cqw, 12px);
+  letter-spacing: 0.16em;
+  margin-bottom: 1.7cqw;
+  font-weight: 500;
+}
+.glass-caption strong {
+  display: block;
+  font-size: clamp(11px, 6.65cqw, 22px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.02em;
+}
+.glass-caption[data-long='true'] strong {
+  font-size: max(11px, 5.4cqw);
+}
+.project-lens:active {
+  transform: scale(0.965);
+}
+@media (pointer: fine) {
+  .project-lens {
+    touch-action: none;
+    --gx: 34%;
+    --gy: 20%;
+  }
+  [data-has-active='true'] .project-lens[data-active='false'] {
+    opacity: 0.86;
+    filter: saturate(0.92);
+  }
+  .project-lens:is(:hover, :focus-visible) {
+    transform: scale(1.052);
+    box-shadow:
+      0 0 0 2px rgba(242, 252, 255, 0.96),
+      0 26px 56px -14px rgba(3, 28, 56, 0.58),
+      0 0 42px var(--bubble-glow, rgba(164, 232, 255, 0.55));
+  }
+  .project-lens:is(:hover, :focus-visible) .meniscus {
+    background:
+      radial-gradient(circle 42% at var(--gx) var(--gy), rgba(255, 255, 255, 0.24), transparent 72%),
+      radial-gradient(ellipse 41% 10% at 55% 99%, #6ffaffaa, transparent),
+      linear-gradient(transparent 49%, #00245055 68%, #001f505c 81%, transparent 97%);
+  }
+}
+.dossier {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 94px;
+  padding: 12px 24px;
+  background: rgba(6, 44, 78, 0.48);
+  backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid rgba(190, 234, 255, 0.26);
+  border-radius: 24px;
+  color: #e6f6ff;
+  box-shadow: 0 18px 40px -14px rgba(2, 22, 46, 0.44);
+  transition:
+    border-color 0.32s ease,
+    box-shadow 0.32s ease,
+    background-color 0.32s ease;
+}
+.dossier-active {
+  border-color: rgba(210, 244, 255, 0.38);
+  box-shadow:
+    inset 0 1px 0 var(--dossier-accent, #7ceeff),
+    0 20px 44px -14px rgba(2, 22, 46, 0.5),
+    0 0 36px -12px var(--dossier-glow, rgba(124, 238, 255, 0.3));
+}
+.dossier-idle {
+  width: fit-content;
+  min-height: 50px;
+  margin: 22px auto;
+  padding: 10px 24px;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(6, 48, 84, 0.42);
+  border-color: rgba(196, 238, 255, 0.24);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: rgba(226, 246, 255, 0.92);
+}
+.dossier-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8beeff;
+  box-shadow: 0 0 10px rgba(139, 238, 255, 0.85);
+  animation: dossier-pulse 2.6s ease-in-out infinite;
+}
+@keyframes dossier-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+.dossier > a {
+  margin-left: auto;
+}
+@media (max-width: 767px) {
+  #gallery [data-testid='gallery-category-filters'] {
+    gap: 1px;
+    justify-content: space-between;
+  }
+  #gallery [data-testid='gallery-category-filters'] button {
+    padding-inline: 5px;
+    letter-spacing: -0.025em;
+  }
+}
+.project-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 14deg, #a1fcffac, #d5c0ff80, #a8fbff50, #ffecaca8, #59ecff9c, #efffffad, #a1fcffac
+  );
+  mask-image: radial-gradient(circle closest-side, transparent 91%, #0005 97%, black);
+}
+
+.emerge-node {
+  position: relative;
+  will-change: transform, opacity;
+  --emerge-sheen: 0;
+}
+
+.emerge-node .project-lens::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: 50%;
+  opacity: calc(var(--emerge-sheen, 0) * 0.85);
+  background: conic-gradient(
+    from 210deg,
+    rgba(123, 233, 216, 0.42),
+    rgba(255, 248, 200, 0.52),
+    rgba(182, 229, 255, 0.36),
+    rgba(255, 224, 130, 0.42),
+    rgba(123, 233, 216, 0.42)
+  );
+  mask-image: radial-gradient(circle closest-side, transparent 72%, #0008 94%, black);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 72%, #0008 94%, black);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid='liquid-bubble-pool'] > [data-weight] .glass-caption,
+  [data-testid='liquid-bubble-mobile-list'] article {
+    animation: settle-in 0.36s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+}
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}

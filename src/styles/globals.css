@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html {
+    background-color: var(--yuzu-ink-deep);
+    color: var(--yuzu-paper-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+    scrollbar-color: rgba(154, 224, 255, 0.42) #084876;
+    scrollbar-width: thin;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--yuzu-paper);
+    color: var(--yuzu-paper-text);
+    overflow-x: clip;
+  }
+
+  /* High-visibility keyboard focus ring */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--yuzu-focus-light);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  [data-surface-tone="dark"] :where(a, button, [tabindex]):focus-visible,
+  [data-project-theme="obsidian-terminal"]
+    :where(a, button, [tabindex]):focus-visible {
+    outline-color: var(--yuzu-focus-dark);
+  }
+}
+
+/* Typography helpers */
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle tactile grain overlay */
+.yuzu-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--yuzu-grain-svg);
+  background-size: 180px 180px;
+  opacity: 0.028;
+  mix-blend-mode: multiply;
+  z-index: 1;
+}
+
+.yuzu-grain-dark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--yuzu-grain-svg);
+  background-size: 180px 180px;
+  opacity: 0.055;
+  mix-blend-mode: screen;
+  z-index: 1;
+}
+
+/* Accessible reduced-motion overrides (scoped per Modern Web Guidance motion guide) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  .dossier-dot,
+  .macro-layer img {
+    animation: none !important;
+  }
+}
+
+.brand-orb {position:relative;width:17px;height:17px;flex-shrink:0;border-radius:48% 52% 55% 45%;transform:rotate(-12deg)}
+.brand-orb::before {content:"";position:absolute;left:57%;top:-21%;width:56%;height:32%;background:#768e35;border-radius:100% 0;transform:rotate(-8deg)}
