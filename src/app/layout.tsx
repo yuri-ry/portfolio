@@ -10,7 +10,6 @@ import { BurstTransitionOverlay } from '@/components/shell/BurstTransitionOverla
 import { AboutDrawer } from '@/components/shell/AboutDrawer';
 import { getAllProjects } from '@/content/projects';
 import '@/styles/globals.css';
-import '@/components/project/project.css';
 
 const ogImageUrl = buildAssetAbsoluteUrl('/art/og-cover.jpg');
 

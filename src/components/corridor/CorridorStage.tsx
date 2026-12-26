@@ -81,6 +81,18 @@ export function CorridorStage() {
     let lastOrientation = '';
     let lastP = -1;
     let stopPose: (() => void) | undefined;
+    let canvasDeferTimer: number | undefined;
+    const heroImgCleanups: Array<() => void> = [];
+
+    const clearHeroDefer = () => {
+      if (canvasDeferTimer !== undefined) {
+        window.clearTimeout(canvasDeferTimer);
+        canvasDeferTimer = undefined;
+      }
+      while (heroImgCleanups.length > 0) {
+        heroImgCleanups.pop()?.();
+      }
+    };
 
     const loadCanvas = async () => {
       const returning =
@@ -109,6 +121,48 @@ export function CorridorStage() {
       } finally {
         pending = false;
       }
+    };
+
+    const scheduleCanvasLoad = (immediate: boolean) => {
+      if (canvasLoaded || pending || failed.current || reduce.matches || frame.current.p >= 0.96) {
+        return;
+      }
+      if (immediate) {
+        clearHeroDefer();
+        void loadCanvas();
+        return;
+      }
+      if (canvasDeferTimer !== undefined) return;
+      // Wait for primary LCP fallback images (clouds + shoreline) to finish downloading before
+      // fetching the 3D WebGL chunk, preventing bandwidth starvation on slow links (capped at 1.6s).
+      const primaryImgs = Array.from(
+        stage.querySelectorAll<HTMLImageElement>('img.fallback-cloud-left, img.fallback-shore'),
+      );
+      const pendingImgs = primaryImgs.filter((img) => !img.complete);
+      if (pendingImgs.length === 0) {
+        void loadCanvas();
+        return;
+      }
+      let remaining = pendingImgs.length;
+      const onHeroSettled = () => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearHeroDefer();
+          void loadCanvas();
+        }
+      };
+      for (const img of pendingImgs) {
+        img.addEventListener('load', onHeroSettled, { once: true });
+        img.addEventListener('error', onHeroSettled, { once: true });
+        heroImgCleanups.push(() => {
+          img.removeEventListener('load', onHeroSettled);
+          img.removeEventListener('error', onHeroSettled);
+        });
+      }
+      canvasDeferTimer = window.setTimeout(() => {
+        clearHeroDefer();
+        void loadCanvas();
+      }, 1600);
     };
 
     function applyTypography(p: number) {
@@ -182,7 +236,7 @@ export function CorridorStage() {
         // Lazily wake WebGL only once the user is actually above the settled gallery (p < 0.985),
         // keeping return-to-gallery and direct #gallery landings (p === 1) 100% free of WebGL shader compile jank.
         if (!canvasLoaded && !returning && p < 0.985) {
-          void loadCanvas();
+          scheduleCanvasLoad(p > 0.002);
         }
         const reveal = smooth(GALLERY_START_P, VISUAL_COMPLETE_P, p);
         bridge.publish({
@@ -235,7 +289,7 @@ export function CorridorStage() {
         setCanvas(null);
         setReady(false);
       } else if (frame.current.p < 0.96) {
-        void loadCanvas();
+        scheduleCanvasLoad(frame.current.p > 0.002);
       }
       if (visible && !reduce.matches) {
         stopPose = onFrame(paint, 'pose');
@@ -278,6 +332,7 @@ export function CorridorStage() {
 
     return () => {
       active = false;
+      clearHeroDefer();
       stopPose?.();
       observer.disconnect();
       ro.disconnect();

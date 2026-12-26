@@ -1,8 +1,19 @@
-import * as THREE from 'three';
+import {
+  Color,
+  Matrix4,
+  Mesh,
+  PlaneGeometry,
+  SRGBColorSpace,
+  Scene,
+  ShaderMaterial,
+  Texture,
+  Vector2,
+  Vector3,
+} from 'three';
 import { DEG_TO_RAD, landscapeBlend, sampleCameraPose, smooth, SUN_DIRECTION } from './timeline';
 import type { DiveLayer } from './types';
 
-export type DiveTextures = ReadonlyMap<string, THREE.Texture>;
+export type DiveTextures = ReadonlyMap<string, Texture>;
 
 // All layers hold the same uniform objects. Only the first layer advances them.
 export function createEnvironment(textures: DiveTextures) {
@@ -17,12 +28,12 @@ export function createEnvironment(textures: DiveTextures) {
     uDelta: { value: 0 },
     uImmersion: { value: 0 },
     uActive: { value: 0 },
-    uBrand: { value: new THREE.Color() },
-    uSun: { value: new THREE.Vector3(x, y, z) },
-    uInvProj: { value: new THREE.Matrix4() },
-    uViewWorld: { value: new THREE.Matrix4() },
-    uSkySize: { value: new THREE.Vector2() },
-    uSunScale: { value: new THREE.Vector2() },
+    uBrand: { value: new Color() },
+    uSun: { value: new Vector3(x, y, z) },
+    uInvProj: { value: new Matrix4() },
+    uViewWorld: { value: new Matrix4() },
+    uSkySize: { value: new Vector2() },
+    uSunScale: { value: new Vector2() },
     uLand: { value: 1 },
     uLeft: { value: textures.get('summer:cloudsLeft') },
     uRight: { value: textures.get('summer:cloudsRight') },
@@ -153,9 +164,9 @@ export const shoreGLSL = /* glsl */ `
   }
 `;
 
-export function createSkyCloudDome(scene: THREE.Scene, env: Environment): DiveLayer {
-  const geometry = new THREE.PlaneGeometry(2, 2);
-  const material = new THREE.ShaderMaterial({
+export function createSkyCloudDome(scene: Scene, env: Environment): DiveLayer {
+  const geometry = new PlaneGeometry(2, 2);
+  const material = new ShaderMaterial({
     uniforms: env,
     depthTest: false,
     depthWrite: false,
@@ -176,7 +187,7 @@ export function createSkyCloudDome(scene: THREE.Scene, env: Environment): DiveLa
       }
     `,
   });
-  const dome = new THREE.Mesh(geometry, material);
+  const dome = new Mesh(geometry, material);
   dome.frustumCulled = false;
   dome.renderOrder = -100;
   scene.add(dome);
@@ -207,7 +218,7 @@ export function createSkyCloudDome(scene: THREE.Scene, env: Environment): DiveLa
       env.uDelta.value = f.water.deltaCamera;
       env.uImmersion.value = f.water.underwaterWeight;
       env.uActive.value = f.underwater.activeWeight;
-      env.uBrand.value.setRGB(...f.underwater.brandColorRgb, THREE.SRGBColorSpace);
+      env.uBrand.value.setRGB(...f.underwater.brandColorRgb, SRGBColorSpace);
       env.uInvProj.value.copy(camera.projectionMatrixInverse);
       env.uViewWorld.value.copy(camera.matrixWorld);
       // Once fully immersed UnderwaterField draws the opaque backdrop.

@@ -1,4 +1,12 @@
-import * as THREE from 'three';
+import {
+  InstancedMesh,
+  Mesh,
+  Object3D,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  Vector3,
+} from 'three';
 import { plantBatch } from './BotanicalFlock';
 import { columnGLSL, rayVertex, type DiveTextures, type Environment } from './SkyCloudDome';
 import { smooth, waterHeight, windowWeight } from './timeline';
@@ -48,8 +56,8 @@ const shafts = /* glsl */ `
 `;
 
 function bubbleLayer(q: QualityProfile, env: Environment, large: boolean) {
-  const geometry = new THREE.PlaneGeometry(2, 2);
-  const material = new THREE.ShaderMaterial({
+  const geometry = new PlaneGeometry(2, 2);
+  const material = new ShaderMaterial({
     uniforms: { ...env, uWeight: { value: 0 } },
     defines: { LARGE: Number(large) },
     transparent: true,
@@ -117,22 +125,22 @@ function bubbleLayer(q: QualityProfile, env: Environment, large: boolean) {
     `,
   });
   const count = large ? (q.tier === 'desktop-high' ? 24 : 18) : q.underwaterBubbleCount;
-  const bubbles = new THREE.InstancedMesh(geometry, material, count);
+  const bubbles = new InstancedMesh(geometry, material, count);
   bubbles.frustumCulled = false;
   bubbles.renderOrder = large ? 45 : 44;
   return bubbles;
 }
 
 export function createUnderwaterField(
-  scene: THREE.Scene,
+  scene: Scene,
   env: Environment,
   textures: DiveTextures,
   q: QualityProfile,
 ): DiveLayer {
-  const screen = new THREE.PlaneGeometry(2, 2);
-  const background = new THREE.Mesh(
+  const screen = new PlaneGeometry(2, 2);
+  const background = new Mesh(
     screen,
-    new THREE.ShaderMaterial({
+    new ShaderMaterial({
       uniforms: env,
       depthWrite: false,
       depthTest: false,
@@ -140,10 +148,10 @@ export function createUnderwaterField(
       fragmentShader: waterColumn,
     }),
   );
-  const beams = Array.from({ length: q.godRayCount }, () => new THREE.Vector3());
-  const volume = new THREE.Mesh(
+  const beams = Array.from({ length: q.godRayCount }, () => new Vector3());
+  const volume = new Mesh(
     screen,
-    new THREE.ShaderMaterial({
+    new ShaderMaterial({
       uniforms: { ...env, uBeam: { value: beams }, uRays: { value: 0 } },
       defines: { RAYS: q.godRayCount },
       depthWrite: false,
@@ -162,7 +170,7 @@ export function createUnderwaterField(
   const plants = (['slice', 'leaf', 'petal', 'blossom'] as const).map((kind) =>
     plantBatch(scene, kind, 3, env, textures, q),
   );
-  const obj = new THREE.Object3D();
+  const obj = new Object3D();
   return {
     name: 'UnderwaterField',
     resize() {},

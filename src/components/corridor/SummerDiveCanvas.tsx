@@ -1,7 +1,18 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import * as THREE from 'three';
+import {
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  NoColorSpace,
+  PerspectiveCamera,
+  SRGBColorSpace,
+  Scene,
+  Texture,
+  Vector2,
+  Vector4,
+  WebGLRenderer,
+} from 'three';
 import { onFrame } from '@/components/shell/frameLoop';
 import { getAllDiveTextureManifest } from '@/lib/summerAssets';
 import { useDiveBridge } from './DiveBridgeContext';
@@ -50,27 +61,27 @@ function uploadSource(image: HTMLImageElement, maxSize: number) {
   return reduced;
 }
 
-function createEngine(renderer: THREE.WebGLRenderer, paint: Paint, quality: QualityProfile) {
-  const textures = new Map<string, THREE.Texture>();
-  const scene = new THREE.Scene(),
-    camera = new THREE.PerspectiveCamera();
+function createEngine(renderer: WebGLRenderer, paint: Paint, quality: QualityProfile) {
+  const textures = new Map<string, Texture>();
+  const scene = new Scene(),
+    camera = new PerspectiveCamera();
   // The adapter only ever writes 'YXZ'. Three types the order as EulerOrder,
   // whereas the frozen timeline accepts the broader string parameter.
   const lens = camera as Parameters<typeof applyCameraPoseToThree>[0];
   for (const { image, spec } of paint) {
     const limit = quality.tier === 'mobile-lite' ? Math.min(1024, spec.mobileMaxWidth) : Infinity;
-    const texture = new THREE.Texture(uploadSource(image, limit));
+    const texture = new Texture(uploadSource(image, limit));
     texture.name = spec.id;
-    texture.colorSpace = THREE.NoColorSpace;
+    texture.colorSpace = NoColorSpace;
     texture.premultiplyAlpha = true;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.magFilter = LinearFilter;
     texture.needsUpdate = true;
     textures.set(spec.id, texture);
     renderer.initTexture(texture);
   }
   const env = createEnvironment(textures);
-  const floating = [new THREE.Vector4(), new THREE.Vector4()];
+  const floating = [new Vector4(), new Vector4()];
   const post = createRefractionPostPass();
   const layers = [
     createSkyCloudDome(scene, env),
@@ -127,11 +138,11 @@ export default function SummerDiveCanvas({ frame, onReady, onContextLost }: Summ
       callbacks.current.onContextLost();
       return;
     }
-    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: false, antialias: false });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: false });
+    renderer.outputColorSpace = SRGBColorSpace;
     const fine = matchMedia('(pointer: fine)');
-    const pointer = new THREE.Vector2(),
-      target = new THREE.Vector2();
+    const pointer = new Vector2(),
+      target = new Vector2();
     let viewport: DiveViewport | undefined;
     let paint: Paint | undefined;
     let engine: ReturnType<typeof createEngine> | undefined;

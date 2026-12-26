@@ -1,4 +1,27 @@
-import * as THREE from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CircleGeometry,
+  CylinderGeometry,
+  DoubleSide,
+  DynamicDrawUsage,
+  FrontSide,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  LatheGeometry,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  Object3D,
+  PlaneGeometry,
+  Points,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector2,
+  Vector4,
+} from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   DEG_TO_RAD,
@@ -113,19 +136,19 @@ const plantFragment = /* glsl */ `
 `;
 
 function sliceGeometry(segments: number) {
-  const rind = new THREE.LatheGeometry(
+  const rind = new LatheGeometry(
     [
-      new THREE.Vector2(0.965, -0.115),
-      new THREE.Vector2(0.99, -0.092),
-      new THREE.Vector2(1, 0),
-      new THREE.Vector2(0.99, 0.092),
-      new THREE.Vector2(0.965, 0.115),
+      new Vector2(0.965, -0.115),
+      new Vector2(0.99, -0.092),
+      new Vector2(1, 0),
+      new Vector2(0.99, 0.092),
+      new Vector2(0.965, 0.115),
     ],
     segments,
   ).rotateX(Math.PI / 2);
   const side = rind.getAttribute('uv');
   for (let i = 0; i < side.count; i++) side.setX(i, 2 + side.getX(i));
-  const face = new THREE.CircleGeometry(0.965, segments).translate(0, 0, 0.115);
+  const face = new CircleGeometry(0.965, segments).translate(0, 0, 0.115);
   const uv = face.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, 0.498 + (uv.getX(i) - 0.5) * 0.919, 0.5 + (uv.getY(i) - 0.5) * 0.919);
@@ -139,7 +162,7 @@ function sliceGeometry(segments: number) {
 // Radius is expressed in world units. The instance attributes carry opacity,
 // mip bias and paint rotation without creating a material for each fruit.
 export function plantBatch(
-  parent: THREE.Object3D,
+  parent: Object3D,
   kind: DivePlantKind,
   count: number,
   env: Environment,
@@ -150,13 +173,13 @@ export function plantBatch(
   const round = kind === 'whole';
   const slice = kind === 'slice';
   const geometry = round
-    ? new THREE.SphereGeometry(1, hero ? q.heroSphereSegW : 24, hero ? q.heroSphereSegH : 16)
+    ? new SphereGeometry(1, hero ? q.heroSphereSegW : 24, hero ? q.heroSphereSegH : 16)
     : slice
       ? sliceGeometry(q.tier === 'desktop-high' ? 72 : 44)
-      : new THREE.PlaneGeometry(2, 2, 14, 10);
+      : new PlaneGeometry(2, 2, 14, 10);
   if (kind === 'leaf') geometry.rotateZ(-0.77).scale(0.796, 0.796, 0.796);
   if (kind === 'petal') geometry.scale(1.46, 1.46, 1);
-  const material = new THREE.ShaderMaterial({
+  const material = new ShaderMaterial({
     uniforms: {
       ...env,
       uPaint: { value: textures.get(kind === 'petal' ? 'summer:yuzuPetal' : 'botanical:' + kind) },
@@ -166,13 +189,13 @@ export function plantBatch(
     fragmentShader: plantFragment,
     transparent: true,
     depthWrite: true,
-    side: round || slice ? THREE.FrontSide : THREE.DoubleSide,
+    side: round || slice ? FrontSide : DoubleSide,
     forceSinglePass: true,
   });
-  const mesh = new THREE.InstancedMesh(geometry, material, count);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
-  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  const mesh = new InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  mesh.instanceColor.setUsage(DynamicDrawUsage);
   mesh.frustumCulled = false;
   mesh.renderOrder = round || slice ? 5 : 12;
   parent.add(mesh);
@@ -181,7 +204,7 @@ export function plantBatch(
     reset() {
       mesh.count = 0;
     },
-    add(object: THREE.Object3D, opacity: number, lod = 0, roll = 0) {
+    add(object: Object3D, opacity: number, lod = 0, roll = 0) {
       if (opacity <= 0.001) return;
       object.updateMatrix();
       mesh.setMatrixAt(mesh.count, object.matrix);
@@ -276,7 +299,7 @@ export function impactPose(
     (waterHeight(x, z, hitP + 0.0001, waves) - waterHeight(x, z, hitP - 0.0001, waves)) / 0.0002;
   const slope = -GRAVITY_ACCEL * GRAVITY_WEIGHTS[kind] * duration - waterSpeed;
   const offset =
-    THREE.MathUtils.lerp(support, float, smooth(0, 1, t)) + slope * settle * t * (1 - t) ** 2;
+    MathUtils.lerp(support, float, smooth(0, 1, t)) + slope * settle * t * (1 - t) ** 2;
   return { x: fx, y: h + offset, z: fz, initial };
 }
 
@@ -286,10 +309,10 @@ function plantLayout(aspect: number, count: number) {
   return [...cast.slice(0, count), ...rearCast].map(([kind, u, v, mu, mv, d, size, roll], i) => {
     const rear = i - count;
     const id = rear < 0 ? i : cast.length + rear;
-    const a = THREE.MathUtils.lerp(mu, u, wide),
-      b = THREE.MathUtils.lerp(mv, v, wide);
+    const a = MathUtils.lerp(mu, u, wide),
+      b = MathUtils.lerp(mv, v, wide);
     const start = unprojectScreenPoint(a, b, d, cam, aspect);
-    const scale = THREE.MathUtils.lerp(id < 2 ? 0.63 : id === 2 ? 0.36 : 0.52, 1, wide);
+    const scale = MathUtils.lerp(id < 2 ? 0.63 : id === 2 ? 0.36 : 0.52, 1, wide);
     const radius = d * Math.tan((cam.fov * DEG_TO_RAD) / 2) * size * scale;
     const event = rearEvents[rear] ?? RIPPLE_EVENTS.find((e) => e.plantId === id);
     const delay =
@@ -301,21 +324,21 @@ function plantLayout(aspect: number, count: number) {
 }
 
 export function createBotanicalFlock(
-  scene: THREE.Scene,
+  scene: Scene,
   env: Environment,
   textures: DiveTextures,
   q: QualityProfile,
-  floating: THREE.Vector4[],
+  floating: Vector4[],
 ): DiveLayer {
-  const root = new THREE.Group();
-  const pivot = new THREE.Group();
+  const root = new Group();
+  const pivot = new Group();
   root.add(pivot);
   scene.add(root);
   const fruit = plantBatch(root, 'whole', 1, env, textures, q, true);
   const pair = plantBatch(pivot, 'leaf', 2, env, textures, q);
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.026, 0.047, 0.236, 10),
-    new THREE.MeshBasicMaterial({ color: 0x71822a, transparent: true }),
+  const stem = new Mesh(
+    new CylinderGeometry(0.026, 0.047, 0.236, 10),
+    new MeshBasicMaterial({ color: 0x71822a, transparent: true }),
   );
   stem.rotation.z = -0.39;
   stem.position.set(0.039, 1.069, 0);
@@ -330,7 +353,7 @@ export function createBotanicalFlock(
   };
   const plants = Object.values(batches);
   const air = airParticles(scene, env, q);
-  const obj = new THREE.Object3D();
+  const obj = new Object3D();
   let layout = plantLayout(1, q.botanicalCount);
   function heroPose(f: DiveFrame) {
     const { hero, ambientWeight: a, ambientTime: time } = f;
@@ -399,12 +422,12 @@ export function createBotanicalFlock(
             round || kind === 'slice' ? smooth(delay, event.hitP, p) : smooth(0.04, delay, p);
           const approach = smooth(0.078, event.hitP, p);
           const flat = smooth(event.hitP - 0.105, event.hitP, p);
-          x = THREE.MathUtils.lerp(start.x, impact.x, approach);
-          z = THREE.MathUtils.lerp(start.z, impact.z, approach);
-          y = THREE.MathUtils.lerp(start.y, impact.y, fall);
-          size = THREE.MathUtils.lerp(radius, landingRadius, approach);
+          x = MathUtils.lerp(start.x, impact.x, approach);
+          z = MathUtils.lerp(start.z, impact.z, approach);
+          y = MathUtils.lerp(start.y, impact.y, fall);
+          size = MathUtils.lerp(radius, landingRadius, approach);
           if (!round) {
-            pitch = THREE.MathUtils.lerp(
+            pitch = MathUtils.lerp(
               pitch,
               -Math.PI / 2 + 0.083 * Math.sin((p - event.hitP) * 32),
               flat,
@@ -458,16 +481,16 @@ export function createBotanicalFlock(
   };
 }
 
-function airParticles(scene: THREE.Scene, env: Environment, q: QualityProfile) {
-  const geometry = new THREE.BufferGeometry();
+function airParticles(scene: Scene, env: Environment, q: QualityProfile) {
+  const geometry = new BufferGeometry();
   const seeds = new Float32Array(q.airDustCount * 3);
   let seed = 0x11ce57;
   for (let i = 0; i < seeds.length; i++) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     seeds[i] = seed / 4294967296;
   }
-  geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
-  const material = new THREE.ShaderMaterial({
+  geometry.setAttribute('position', new BufferAttribute(seeds, 3));
+  const material = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
     uniforms: { ...env, uPixels: { value: 1 } },
@@ -503,7 +526,7 @@ function airParticles(scene: THREE.Scene, env: Environment, q: QualityProfile) {
       }
     `,
   });
-  const points = new THREE.Points(geometry, material);
+  const points = new Points(geometry, material);
   points.frustumCulled = false;
   points.renderOrder = 42;
   scene.add(points);

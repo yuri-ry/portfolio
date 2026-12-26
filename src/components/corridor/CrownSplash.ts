@@ -1,4 +1,18 @@
-import * as THREE from 'three';
+import {
+  BackSide,
+  BufferAttribute,
+  DoubleSide,
+  DynamicDrawUsage,
+  FrontSide,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Mesh,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from 'three';
 import { sampleTimeline, smooth, waterHeight } from './timeline';
 import type { DiveLayer, QualityProfile, SplashState } from './types';
 import type { Environment } from './SkyCloudDome';
@@ -14,7 +28,7 @@ function lobes(a: number) {
 }
 
 export function crownPoint(
-  out: THREE.Vector3,
+  out: Vector3,
   a: number,
   u: number,
   p: number,
@@ -88,14 +102,14 @@ function sprayAngles(n: number) {
 // Thin tapered ribbons follow the current lip. Dissolve the ends into
 // a widening halo of spray, without a second opaque shell.
 function makeSpray(peaks: number[], env: Environment) {
-  const geometry = new THREE.PlaneGeometry(2, 1, 1, 10);
+  const geometry = new PlaneGeometry(2, 1, 1, 10);
   const count = peaks.length * 2;
-  const tips = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
-  tips.setUsage(THREE.DynamicDrawUsage);
+  const tips = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  tips.setUsage(DynamicDrawUsage);
   geometry.setAttribute('aTip', tips);
-  const material = new THREE.ShaderMaterial({
+  const material = new ShaderMaterial({
     uniforms: { ...env, uFit: { value: 1 }, uSpray: { value: 0 }, uSplash: { value: 0 } },
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */ `
       attribute vec3 aTip;
       uniform float uSplash,uFit;
@@ -139,7 +153,7 @@ function makeSpray(peaks: number[], env: Environment) {
       }
     `,
   });
-  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  const mesh = new InstancedMesh(geometry, material, count);
   mesh.frustumCulled = false;
   mesh.renderOrder = 40;
   return { mesh, tips };
@@ -148,9 +162,9 @@ function makeSpray(peaks: number[], env: Environment) {
 function makeDrops(q: QualityProfile, env: Environment, peaks: number[]) {
   const desktop = q.tier === 'desktop-high';
   const count = desktop ? 88 : 40;
-  const geometry = new THREE.SphereGeometry(1, desktop ? 14 : 10, desktop ? 10 : 8);
+  const geometry = new SphereGeometry(1, desktop ? 14 : 10, desktop ? 10 : 8);
   const birth = new Float32Array(count * 4), velocity = new Float32Array(count * 4);
-  const origin = new THREE.Vector3();
+  const origin = new Vector3();
   for (let i = 0; i < count; i++) {
     const a = peaks[i % peaks.length]!;
     const f = (i * 0.618034 + 0.19) % 1;
@@ -169,9 +183,9 @@ function makeDrops(q: QualityProfile, env: Environment, peaks: number[]) {
       0.003 + 0.011 * ((i * 0.439) % 1) ** 2,
     ], i * 4);
   }
-  geometry.setAttribute('aBirth', new THREE.InstancedBufferAttribute(birth, 4));
-  geometry.setAttribute('aVelocity', new THREE.InstancedBufferAttribute(velocity, 4));
-  const material = new THREE.ShaderMaterial({
+  geometry.setAttribute('aBirth', new InstancedBufferAttribute(birth, 4));
+  geometry.setAttribute('aVelocity', new InstancedBufferAttribute(velocity, 4));
+  const material = new ShaderMaterial({
     uniforms: { ...env, uFit: { value: 1 }, uSplash: { value: 0 }, uDrops: { value: 0 } },
     depthWrite: false, transparent: true,
     vertexShader: /* glsl */ `
@@ -211,24 +225,24 @@ function makeDrops(q: QualityProfile, env: Environment, peaks: number[]) {
       }
     `,
   });
-  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  const mesh = new InstancedMesh(geometry, material, count);
   mesh.renderOrder = 41;
   mesh.frustumCulled = false;
   return mesh;
 }
 
-export function createCrownSplash(scene: THREE.Scene, env: Environment, q: QualityProfile): DiveLayer {
+export function createCrownSplash(scene: Scene, env: Environment, q: QualityProfile): DiveLayer {
   const n = q.crownSegRadial,
     rows = q.crownSegHeight;
-  const geometry = new THREE.PlaneGeometry(1, 1, n, rows);
-  const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
-  const normal = geometry.getAttribute('normal') as THREE.BufferAttribute;
-  pos.setUsage(THREE.DynamicDrawUsage);
-  normal.setUsage(THREE.DynamicDrawUsage);
+  const geometry = new PlaneGeometry(1, 1, n, rows);
+  const pos = geometry.getAttribute('position') as BufferAttribute;
+  const normal = geometry.getAttribute('normal') as BufferAttribute;
+  pos.setUsage(DynamicDrawUsage);
+  normal.setUsage(DynamicDrawUsage);
   const strength = { value: 0 },
     clock = { value: 0 };
-  const membranes = [THREE.BackSide, THREE.FrontSide].map((side, i) => {
-    const material = new THREE.ShaderMaterial({
+  const membranes = [BackSide, FrontSide].map((side, i) => {
+    const material = new ShaderMaterial({
       uniforms: { ...env, uWeight: strength, uSplash: clock, uStrength: { value: i ? 0.91 : 0.53 } },
       vertexShader: filmVertex,
       fragmentShader: filmFragment,
@@ -236,7 +250,7 @@ export function createCrownSplash(scene: THREE.Scene, env: Environment, q: Quali
       depthWrite: false,
       side,
     });
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new Mesh(geometry, material);
     mesh.renderOrder = 30 + i;
     mesh.frustumCulled = false;
     scene.add(mesh);
@@ -246,9 +260,9 @@ export function createCrownSplash(scene: THREE.Scene, env: Environment, q: Quali
   const spray = makeSpray(peaks, env);
   const drops = makeDrops(q, env, peaks);
   scene.add(spray.mesh, drops);
-  const point = new THREE.Vector3(),
-    du = new THREE.Vector3(),
-    da = new THREE.Vector3();
+  const point = new Vector3(),
+    du = new Vector3(),
+    da = new Vector3();
   const index = (i: number, j: number) => j * (n + 1) + i;
   let fit = 1;
   return {

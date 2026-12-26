@@ -13,6 +13,7 @@ import { ProjectShell } from '@/components/project/ProjectShell';
 import { mdxComponents } from '@/components/project/MdxBlocks';
 import { CUSTOM_EXPERIENCES } from '@/experiences/registry';
 import { StandaloneAppExperience } from '@/experiences/StandaloneAppExperience';
+import '@/components/project/project.css';
 
 export const dynamicParams = false;
 

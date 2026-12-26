@@ -11,7 +11,7 @@ import React, {
 } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Matter from 'matter-js';
+import type Matter from 'matter-js';
 import { ArrowUpRight } from 'lucide-react';
 import { WEIGHT_LABELS, type ProjectMeta, type ProjectWeight } from '@/content/schema';
 import { sortProjects } from '@/content/layout';
@@ -134,12 +134,15 @@ export function LiquidBubblePool({ projects }: LiquidBubblePoolProps) {
 
   const bodiesBySlugRef = useRef<Map<string, Matter.Body>>(new Map());
   const dropletBodiesRef = useRef<Matter.Body[]>([]);
+  const matterModRef = useRef<typeof Matter | null>(null);
+  const prefetchedRef = useRef(false);
   const suppressClickSlugRef = useRef<string | null>(null);
   const transitionPhaseRef = useRef(transitionState.phase);
   transitionPhaseRef.current = transitionState.phase;
 
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
   const [isDesktopPhysics, setIsDesktopPhysics] = useState(false);
+  const [matterMod, setMatterMod] = useState<typeof Matter | null>(null);
   const [glActive, setGlActive] = useState(false);
   const [arenaSize, setArenaSize] = useState({ width: 1080, height: 620 });
   const [isSurfacing, setIsSurfacing] = useState(false);
@@ -170,12 +173,78 @@ export function LiquidBubblePool({ projects }: LiquidBubblePoolProps) {
     return { width, height, projects: pool.projects.map(fit), droplets: pool.droplets.map(fit) };
   }, [sorted, arenaSize]);
 
-  // 大厂性能优化：挂载时立即预加载全部作品详情路由，消除点击后的首次编译/下载卡顿
+  // 延迟预加载详情路由：避开首屏 0% 窄带宽抢占，滚近展厅（p >= 0.70）或直达 #gallery 时再预热
   useEffect(() => {
-    for (const p of sorted) {
-      router.prefetch(`/projects/${p.slug}`);
+    const maybePrefetch = () => {
+      if (prefetchedRef.current) return;
+      const snap = bridge.current;
+      const nearGallery =
+        snap.settled ||
+        snap.visualComplete ||
+        snap.p >= 0.7 ||
+        (typeof window !== 'undefined' && window.location.hash === '#gallery');
+      if (!nearGallery) return;
+      prefetchedRef.current = true;
+      for (const p of sorted) {
+        router.prefetch(`/projects/${p.slug}`);
+      }
+    };
+    maybePrefetch();
+    return bridge.subscribe(maybePrefetch);
+  }, [bridge, router, sorted]);
+
+  // 仅桌面端且接近展厅（或直达 #gallery）时按需动态加载 matter-js（移动端 0 KB，首屏 0 抢带宽）
+  useEffect(() => {
+    if (!isDesktopPhysics || matterMod) return;
+    let cancelled = false;
+    let loading = false;
+
+    const triggerLoad = () => {
+      if (cancelled || loading || matterModRef.current) return;
+      const snap = bridge.current;
+      const inTransition =
+        transitionPhaseRef.current === 'returning' ||
+        transitionPhaseRef.current === 'return-settling';
+      const shouldLoad =
+        inTransition ||
+        snap.settled ||
+        snap.visualComplete ||
+        snap.p >= 0.4 ||
+        (typeof window !== 'undefined' && window.location.hash === '#gallery');
+      if (!shouldLoad) return;
+      loading = true;
+      void import('matter-js').then((mod) => {
+        if (cancelled) return;
+        const resolved = (mod.default ?? mod) as typeof Matter;
+        matterModRef.current = resolved;
+        setMatterMod(resolved);
+      });
+    };
+
+    triggerLoad();
+    const unsub = bridge.subscribe(triggerLoad);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [bridge, isDesktopPhysics, matterMod, transitionState.phase]);
+
+  // matter-js 尚未加载前的静态锚点定位，确保任何瞬间无跳动
+  useLayoutEffect(() => {
+    if (!isDesktopPhysics || matterMod) return;
+    for (const placed of layout.projects) {
+      const node = orbNodeRefs.current.get(placed.slug);
+      if (node) {
+        node.style.transform = `translate3d(${(placed.x - placed.visualRadius).toFixed(2)}px, ${(placed.y - placed.visualRadius).toFixed(2)}px, 0)`;
+      }
     }
-  }, [router, sorted]);
+    for (const placed of layout.droplets) {
+      const node = dropletNodeRefs.current.get(placed.spec.id);
+      if (node) {
+        node.style.transform = `translate3d(${(placed.x - placed.visualRadius).toFixed(2)}px, ${(placed.y - placed.visualRadius).toFixed(2)}px, 0)`;
+      }
+    }
+  }, [isDesktopPhysics, matterMod, layout]);
 
   useEffect(() => {
     setActiveSlug((prev) => {
@@ -186,7 +255,8 @@ export function LiquidBubblePool({ projects }: LiquidBubblePoolProps) {
 
   // 点击泡泡进详情时，给池中其余泡泡和微泡施加真实 Matter.js 径向外推脉冲
   useEffect(() => {
-    if (!scatterSignal) return;
+    const Matter = matterModRef.current;
+    if (!scatterSignal || !Matter) return;
     const arena = arenaRef.current;
     if (!arena) return;
     const rect = arena.getBoundingClientRect();
@@ -314,7 +384,8 @@ export function LiquidBubblePool({ projects }: LiquidBubblePoolProps) {
 
   // Matter owns only the outer position nodes throughout the handoff.
   useEffect(() => {
-    if (!isDesktopPhysics || sorted.length === 0) return;
+    if (!isDesktopPhysics || !matterMod || sorted.length === 0) return;
+    const Matter = matterMod;
 
     const { width, height } = layout;
     const engine = Matter.Engine.create({
@@ -698,7 +769,7 @@ export function LiquidBubblePool({ projects }: LiquidBubblePoolProps) {
       bodiesBySlugRef.current.clear();
       dropletBodiesRef.current = [];
     };
-  }, [isDesktopPhysics, sorted, layout, bridge]);
+  }, [isDesktopPhysics, matterMod, sorted, layout, bridge]);
 
   // 0ms 立即并行破泡与路由加载（零人为卡顿延迟）
   const triggerBubblePop = useCallback(
@@ -746,6 +817,8 @@ export function LiquidBubblePool({ projects }: LiquidBubblePoolProps) {
         const vx = (x - drag.lastX) * 0.45;
         const vy = (y - drag.lastY) * 0.45;
         const r = drag.body.circleRadius ?? 0;
+        const Matter = matterModRef.current;
+        if (!Matter) return;
         Matter.Body.setPosition(drag.body, {
           x: Math.min(rect.width - r, Math.max(r, x)),
           y: Math.min(rect.height - r, Math.max(r, y)),

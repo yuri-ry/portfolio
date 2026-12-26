@@ -1,4 +1,18 @@
-import * as THREE from 'three';
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  LinearFilter,
+  Mesh,
+  OrthographicCamera,
+  PerspectiveCamera,
+  RGBAFormat,
+  Scene,
+  ShaderMaterial,
+  UnsignedByteType,
+  Vector2,
+  WebGLRenderTarget,
+  WebGLRenderer,
+} from 'three';
 import type { RefractionLayer } from './types';
 
 const fragment = /* glsl */ `
@@ -41,15 +55,15 @@ const fragment = /* glsl */ `
 `;
 
 export function createRefractionPostPass(): RefractionLayer & {
-  warmup(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  warmup(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void;
 } {
-  const rt = new THREE.WebGLRenderTarget(1, 1, {
-    type: THREE.UnsignedByteType,
-    format: THREE.RGBAFormat,
+  const rt = new WebGLRenderTarget(1, 1, {
+    type: UnsignedByteType,
+    format: RGBAFormat,
     depthBuffer: true,
     samples: 0,
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
     generateMipmaps: false,
   });
   const uniforms = {
@@ -58,13 +72,13 @@ export function createRefractionPostPass(): RefractionLayer & {
     uPhase: { value: 0 },
     uStrength: { value: 0 },
     uMobile: { value: 0 },
-    uResolution: { value: new THREE.Vector2() },
+    uResolution: { value: new Vector2() },
   };
-  const scene2D = new THREE.Scene(),
-    lens = new THREE.OrthographicCamera();
-  const triangle = new THREE.BufferGeometry();
-  triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-  const material = new THREE.ShaderMaterial({
+  const scene2D = new Scene(),
+    lens = new OrthographicCamera();
+  const triangle = new BufferGeometry();
+  triangle.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const material = new ShaderMaterial({
     uniforms,
     depthWrite: false,
     depthTest: false,
@@ -77,7 +91,7 @@ export function createRefractionPostPass(): RefractionLayer & {
     `,
     fragmentShader: fragment,
   });
-  const mesh = new THREE.Mesh(triangle, material);
+  const mesh = new Mesh(triangle, material);
   mesh.frustumCulled = false;
   scene2D.add(mesh);
   return {

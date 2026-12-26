@@ -1,4 +1,14 @@
-import * as THREE from 'three';
+import {
+  BufferGeometry,
+  DoubleSide,
+  EqualDepth,
+  Float32BufferAttribute,
+  Mesh,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  Vector4,
+} from 'three';
 import { RIPPLE_EVENTS, shorelineZ, WATER_IOR, WATER_WAVES } from './timeline';
 import { rayVertex, shoreGLSL, skyGLSL, type DiveTextures, type Environment } from './SkyCloudDome';
 import type { DiveLayer, QualityProfile } from './types';
@@ -66,8 +76,8 @@ export function oceanGeometry(q: QualityProfile) {
       triangle(a, c, b);
       triangle(b, c, d);
     }
-  const mesh = new THREE.BufferGeometry();
-  mesh.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  const mesh = new BufferGeometry();
+  mesh.setAttribute('position', new Float32BufferAttribute(vertices, 3));
   mesh.setIndex(faces);
   return mesh;
 }
@@ -412,11 +422,11 @@ const surfaceFragment = /* glsl */ `
 `;
 
 export function createOceanSurface(
-  scene: THREE.Scene,
+  scene: Scene,
   env: Environment,
   textures: DiveTextures,
   q: QualityProfile,
-  floating: THREE.Vector4[],
+  floating: Vector4[],
 ): DiveLayer {
   const uniforms = {
     ...env,
@@ -426,25 +436,25 @@ export function createOceanSurface(
     uWindow: { value: 0 },
     uReflect: { value: 0 },
     uHint: { value: 0 },
-    uHero: { value: new THREE.Vector4() },
+    uHero: { value: new Vector4() },
     uFloat: { value: floating },
   };
   const surface = heightGLSL(q);
-  const material = new THREE.ShaderMaterial({
+  const material = new ShaderMaterial({
     uniforms,
-    side: THREE.DoubleSide,
+    side: DoubleSide,
     defines: { CAUSTICS: q.causticLayers, DETAIL: q.detailNormalLayers },
     vertexShader: surface + surfaceVertex,
     fragmentShader: surface + skyGLSL + shoreGLSL + surfaceFragment,
   });
-  const mesh = new THREE.Mesh(oceanGeometry(q), material);
+  const mesh = new Mesh(oceanGeometry(q), material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 20;
-  const extension = new THREE.Mesh(
-    new THREE.PlaneGeometry(2, 2),
-    new THREE.ShaderMaterial({
+  const extension = new Mesh(
+    new PlaneGeometry(2, 2),
+    new ShaderMaterial({
       uniforms,
-      depthFunc: THREE.EqualDepth,
+      depthFunc: EqualDepth,
       depthWrite: false,
       defines: { ...material.defines, WATER_EXTENSION: 1 },
       vertexShader: rayVertex,

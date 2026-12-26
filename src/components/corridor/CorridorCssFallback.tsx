@@ -33,6 +33,8 @@ export function CorridorCssFallback() {
         className="fallback-cloud fallback-cloud-left"
         width={1536}
         height={1024}
+        fetchPriority="high"
+        decoding="async"
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -41,6 +43,7 @@ export function CorridorCssFallback() {
         className="fallback-cloud fallback-cloud-right"
         width={1536}
         height={1024}
+        decoding="async"
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -49,6 +52,8 @@ export function CorridorCssFallback() {
         className="fallback-island"
         width={1024}
         height={512}
+        fetchPriority="low"
+        decoding="async"
       />
       <div className="fallback-sea" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -58,10 +63,13 @@ export function CorridorCssFallback() {
         className="fallback-shore"
         width={1536}
         height={1024}
+        fetchPriority="high"
+        decoding="async"
       />
       <div className="macro-layer">
         {subjects.map(([kind, wide, tall], i) => {
           const src = kind === 'petal' ? summerAssetUrl('yuzuPetal') : botanicalUrl(kind);
+          const isPrimaryHeroYuzu = kind === 'whole';
           return (
             <div
               key={i}
@@ -79,7 +87,14 @@ export function CorridorCssFallback() {
               }
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img alt="" width={512} height={512} src={src} />
+              <img
+                alt=""
+                width={512}
+                height={512}
+                src={src}
+                fetchPriority={isPrimaryHeroYuzu ? undefined : 'low'}
+                decoding="async"
+              />
             </div>
           );
         })}
