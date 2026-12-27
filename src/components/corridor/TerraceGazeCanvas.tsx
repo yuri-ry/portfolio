@@ -33,7 +33,7 @@ void main() {
 
 const FRAG_SRC = `${PRECISION}
 varying vec2 vUv;
-uniform sampler2D uTex1, uTex2, uTex3, uTex4, uSeqTex;
+uniform sampler2D uTex1, uTex2, uTex3, uSeqTex;
 uniform float uHasSeq, uTime, uAspect, uP;
 uniform vec4 uKf1, uKf2, uKf3, uKf4; // top-left focus, zoom, opacity
 uniform float uTurnShimmer, uPortalOpen, uPortalRefraction, uPupilGlow;
@@ -213,33 +213,61 @@ float bubbles(vec2 q) {
   return min(light, 1.0);
 }
 
+// Pure procedural first-version sunlit deep ocean (no static bubble backdrop)
+// matching #0d6ea8 gallery depth seamlessly with live surface shimmer & caustics.
+vec3 samplePureOcean(vec2 uv, float depthShift) {
+  float y = clamp(uv.y + depthShift, 0.0, 1.0);
+  vec3 shallow = vec3(0.11, 0.69, 0.85);
+  vec3 mid = OCEAN; // exact #0d6ea8 match with #gallery
+  vec3 deep = vec3(0.032, 0.298, 0.486);
+  vec3 waterCol = mix(shallow, mid, smoothstep(0.0, 0.56, y));
+  waterCol = mix(waterCol, deep, smoothstep(0.54, 1.08, y));
+
+  // Overhead translucent water surface & Snell sunlit window shimmer
+  float surfWave =
+    0.5 +
+    0.32 * sin(uv.x * 24.0 + uTime * 1.15 + sin(uv.y * 18.0 - uTime * 0.85)) +
+    0.18 * cos(uv.x * 43.0 - uTime * 1.55);
+  float surfaceBand = (1.0 - smoothstep(0.0, 0.24, y));
+  vec2 sunWin = vec2((uv.x - 0.32) * 1.45, y * 2.8);
+  float snellWindow = exp(-2.4 * dot(sunWin, sunWin));
+  waterCol = illuminate(waterCol, mix(FOAM, SUN, 0.58) * snellWindow * (0.28 + 0.14 * surfWave));
+  waterCol = illuminate(waterCol, FOAM * surfaceBand * surfWave * 0.18);
+
+  // Dual-layer animated underwater caustics web
+  vec2 wCoord = uv * METRIC;
+  float c1 = caustic(wCoord * 15.0 + vec2(0.0, depthShift * 4.0), uTime * 0.58);
+  float c2 = caustic(wCoord.yx * 24.0 + 3.7, -uTime * 0.43);
+  float causticField = (0.11 * c1 + 0.065 * c2) * (1.0 - smoothstep(0.45, 1.02, y));
+  waterCol = illuminate(waterCol, mix(FOAM, SUN, 0.22) * causticField * (0.55 + 0.45 * uGodRays));
+  return waterCol;
+}
+
 vec3 underwater(vec2 q, float radius) {
   vec2 uv = coverUv(q, uKf4.xy, uKf4.z);
-  vec2 wave = sin(uv.yx * vec2(18.0, 13.0) + vec2(1.13, -0.89) * uTime);
-  uv += wave * 0.00145;
+  vec2 wave = sin(uv.yx * vec2(16.0, 12.0) + vec2(1.13, -0.89) * uTime);
+  uv += wave * 0.0022;
+  // Gentle downward dive feeling as the camera descends through the pupil into the ocean
+  float depthShift = mix(-0.08, 0.18, smoothstep(0.72, 0.94, uP));
   vec3 c;
   if (uPortalRefraction > 0.0) {
-    // Snell's law through a spherical air/water interface. Trace to a plane
-    // behind the film, separating wavelengths only near grazing incidence.
+    // Snell's law through a spherical air/water interface with gentle prism edge dispersion
     float rho = length(q) / radius;
     vec2 xy = q * (0.96 / (radius * max(1.0, rho)));
     vec3 normal = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
     vec3 ray = refract(vec3(0.0, 0.0, -1.0), normal, 1.0 / 1.333);
     vec2 bend = ray.xy / (-ray.z * METRIC) * uPortalRefraction;
-    // The water column thins toward the rim of the spherical cap.
     uv += bend * min(0.42 * radius, 0.22) * normal.z;
-    vec2 prism = bend * 0.006 * smoothstep(0.72, 1.0, rho);
-    c.r = texture2D(uTex4, uv - prism).r;
-    c.g = texture2D(uTex4, uv).g;
-    c.b = texture2D(uTex4, uv + prism).b;
+    vec2 prism = bend * 0.008 * smoothstep(0.68, 1.0, rho);
+    c.r = samplePureOcean(uv - prism, depthShift).r;
+    c.g = samplePureOcean(uv, depthShift).g;
+    c.b = samplePureOcean(uv + prism, depthShift).b;
   } else {
-    c = texture2D(uTex4, uv).rgb;
+    c = samplePureOcean(uv, depthShift);
   }
-  vec2 water = uv * METRIC;
-  float caustics = 0.08 * caustic(water * 18.0, uTime * 0.58)
-                 + 0.05 * caustic(water.yx * 29.0 + 3.7, -uTime * 0.41);
-  float light = (shafts(uv) + caustics * smoothstep(0.18, 1.0, uv.y)) * uGodRays;
-  light += bubbles(q) * uRisingBubbles;
+  // Volumetric Tyndall sunlight shafts + 3-layer rising micro-bubbles
+  float light = shafts(uv) * (0.45 + 0.85 * uGodRays);
+  light += bubbles(q) * (0.25 + 0.95 * uRisingBubbles);
   return illuminate(c, FOAM * light);
 }
 
@@ -376,12 +404,11 @@ export default function TerraceGazeCanvas({
     gl.enableVertexAttribArray(aPos);
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
-    // 4 locked keyframe textures + 1 optional sequence frame texture
+    // 3 locked keyframe textures + 1 optional sequence frame texture
     const textures = [
       createPlaceholderTexture(gl, [34, 134, 212, 255]),
       createPlaceholderTexture(gl, [48, 148, 206, 255]),
       createPlaceholderTexture(gl, [28, 108, 168, 255]),
-      createPlaceholderTexture(gl, [13, 110, 168, 255]),
     ];
     const seqTex = createPlaceholderTexture(gl, [34, 134, 212, 255]);
 
@@ -389,7 +416,6 @@ export default function TerraceGazeCanvas({
       uTex1: gl.getUniformLocation(program, 'uTex1'),
       uTex2: gl.getUniformLocation(program, 'uTex2'),
       uTex3: gl.getUniformLocation(program, 'uTex3'),
-      uTex4: gl.getUniformLocation(program, 'uTex4'),
       uSeqTex: gl.getUniformLocation(program, 'uSeqTex'),
       uHasSeq: gl.getUniformLocation(program, 'uHasSeq'),
       uTime: gl.getUniformLocation(program, 'uTime'),
@@ -412,8 +438,7 @@ export default function TerraceGazeCanvas({
     gl.uniform1i(u.uTex1, 0);
     gl.uniform1i(u.uTex2, 1);
     gl.uniform1i(u.uTex3, 2);
-    gl.uniform1i(u.uTex4, 3);
-    gl.uniform1i(u.uSeqTex, 4);
+    gl.uniform1i(u.uSeqTex, 3);
 
     let disposed = false;
     let signaledReady = false;
@@ -426,7 +451,6 @@ export default function TerraceGazeCanvas({
       withBasePath('/art/terrace-gaze/kf-01-terrace.webp'),
       withBasePath('/art/terrace-gaze/kf-02-turnback.webp'),
       withBasePath('/art/terrace-gaze/kf-03-eye-macro.webp'),
-      withBasePath('/art/terrace-gaze/kf-04-underwater-cosmos.webp'),
     ];
 
     urls.forEach((src, i) => {
@@ -496,14 +520,14 @@ export default function TerraceGazeCanvas({
       const s = sampleTerraceTimeline(p, aspect);
       const elapsed = ((now - startTime) * 0.001) % 628.3185;
 
-      // The four plates stay resident on units 0..3. Video only changes unit 4.
+      // The three plates stay resident on units 0..2. Video only changes unit 3.
       // Optional true AI video sequence frame upload when available
       let hasSeq = 0;
       if (sequence.isReady && p < 0.73) {
         const hit = sequence.getFrameForProgress(s.sequenceProgress);
         if (hit) {
           hasSeq = 1;
-          gl.activeTexture(gl.TEXTURE4);
+          gl.activeTexture(gl.TEXTURE3);
           if (hit.index !== lastSeqIdx) {
             uploadImageTexture(gl, seqTex, hit.image);
             lastSeqIdx = hit.index;
