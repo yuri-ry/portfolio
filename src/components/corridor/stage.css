@@ -40,72 +40,27 @@
 }
 
 .fallback-world {
+  z-index: 2;
   overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #1b7be0 0%, #58b8f5 54%, #127fc9 64%, #25a7c0 100%);
+  opacity: 1;
+  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
 
-.fallback-sky {
-  position: absolute;
-  inset: 0 0 38% 0;
-  background: linear-gradient(180deg, #1b7be0 0%, #58b8f5 58%, #d8f3ff 100%);
+.fallback-world[data-ready='true'] {
+  opacity: 0 !important;
 }
 
-.fallback-sun {
-  position: absolute;
-  top: -8vmin;
-  right: -4vmin;
-  width: 56vmin;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    #fffef4 0%,
-    #fff7c6 14%,
-    #ffd76e88 34%,
-    #ffd76e22 58%,
-    transparent 74%
-  );
-}
-
-.fallback-cloud {
-  position: absolute;
-  height: auto;
-  pointer-events: none;
-}
-
-.fallback-cloud-left {
-  left: -4%;
-  top: 2%;
-  width: min(64vw, 760px);
-}
-
-.fallback-cloud-right {
-  right: -5%;
-  top: 6%;
-  width: min(56vw, 660px);
-}
-
-.fallback-island {
-  position: absolute;
-  left: -1%;
-  top: 52.5%;
-  width: min(26vw, 360px);
-  height: auto;
-}
-
-.fallback-sea {
-  position: absolute;
-  inset: 61.8% 0 0 0;
-  background: linear-gradient(180deg, #127fc9 0%, #1bb5bd 38%, #53d7c6 72%, #c9ebd9 100%);
-}
-
-.fallback-shore {
-  position: absolute;
-  right: -8%;
-  bottom: -6%;
-  width: min(88vw, 1180px);
-  height: auto;
-  opacity: 0.92;
+.fallback-picture,
+.fallback-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
 }
 
 .macro-layer > div {

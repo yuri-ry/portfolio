@@ -28,6 +28,7 @@ export function CorridorStage() {
   const frame = useRef<{ p: number; mode: DiveMode }>({ p: 0, mode: 'scroll' });
   const [Canvas, setCanvas] = useState<React.ComponentType<SummerDiveCanvasProps> | null>(null);
   const [ready, setReady] = useState(false);
+  const [posterMounted, setPosterMounted] = useState(true);
   const failed = useRef(false);
   const transitionPhaseRef = useRef(transitionState.phase);
   transitionPhaseRef.current = transitionState.phase;
@@ -37,7 +38,18 @@ export function CorridorStage() {
     failed.current = true;
     setCanvas(null);
     setReady(false);
+    setPosterMounted(true);
   }, []);
+
+  // Unmount poster after its 360ms cross-fade completes so zero extra layer lingers during scroll
+  useEffect(() => {
+    if (!ready) {
+      setPosterMounted(true);
+      return;
+    }
+    const t = window.setTimeout(() => setPosterMounted(false), 420);
+    return () => window.clearTimeout(t);
+  }, [ready]);
 
   useEffect(() => {
     const returning =
@@ -133,36 +145,27 @@ export function CorridorStage() {
         return;
       }
       if (canvasDeferTimer !== undefined) return;
-      // Wait for primary LCP fallback images (clouds + shoreline) to finish downloading before
-      // fetching the 3D WebGL chunk, preventing bandwidth starvation on slow links (capped at 1.6s).
-      const primaryImgs = Array.from(
-        stage.querySelectorAll<HTMLImageElement>('img.fallback-cloud-left, img.fallback-shore'),
-      );
-      const pendingImgs = primaryImgs.filter((img) => !img.complete);
-      if (pendingImgs.length === 0) {
+      // Wait for the single Keyframe-0 hero poster to finish downloading before fetching the
+      // 3D WebGL chunk, preventing bandwidth contention on slow links (capped at 900ms).
+      const posterImg = stage.querySelector<HTMLImageElement>('img.fallback-poster');
+      if (!posterImg || posterImg.complete) {
         void loadCanvas();
         return;
       }
-      let remaining = pendingImgs.length;
       const onHeroSettled = () => {
-        remaining -= 1;
-        if (remaining <= 0) {
-          clearHeroDefer();
-          void loadCanvas();
-        }
+        clearHeroDefer();
+        void loadCanvas();
       };
-      for (const img of pendingImgs) {
-        img.addEventListener('load', onHeroSettled, { once: true });
-        img.addEventListener('error', onHeroSettled, { once: true });
-        heroImgCleanups.push(() => {
-          img.removeEventListener('load', onHeroSettled);
-          img.removeEventListener('error', onHeroSettled);
-        });
-      }
+      posterImg.addEventListener('load', onHeroSettled, { once: true });
+      posterImg.addEventListener('error', onHeroSettled, { once: true });
+      heroImgCleanups.push(() => {
+        posterImg.removeEventListener('load', onHeroSettled);
+        posterImg.removeEventListener('error', onHeroSettled);
+      });
       canvasDeferTimer = window.setTimeout(() => {
         clearHeroDefer();
         void loadCanvas();
-      }, 1600);
+      }, 900);
     };
 
     function applyTypography(p: number) {
@@ -354,8 +357,8 @@ export function CorridorStage() {
     >
       <div className="viewfinder">
         <div className="summer-stage" data-webgl={ready} aria-hidden="true">
-          {!ready && <CorridorCssFallback />}
           {Canvas && <Canvas frame={frame} onReady={onReady} onContextLost={onContextLost} />}
+          {posterMounted && <CorridorCssFallback ready={ready} />}
         </div>
 
         <div className="invitation">
