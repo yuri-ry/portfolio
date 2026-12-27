@@ -7,13 +7,13 @@ import { onFrame } from '@/components/shell/frameLoop';
 import { siteConfig } from '@/lib/siteConfig';
 import { CorridorCssFallback } from './CorridorCssFallback';
 import { useDiveBridge } from './DiveBridgeContext';
-import type { SummerDiveCanvasProps } from './SummerDiveCanvas';
+import type { TerraceGazeCanvasProps } from './TerraceGazeCanvas';
+import { sampleTerraceTimeline } from './terraceTimeline';
 import {
   GALLERY_START_P,
   SETTLED_P,
   VISUAL_COMPLETE_P,
   passageProgress,
-  sampleTimeline,
   scrollOffsetForProgress,
   smooth,
 } from './timeline';
@@ -26,7 +26,7 @@ export function CorridorStage() {
   const bridge = useDiveBridge();
   const section = useRef<HTMLElement>(null);
   const frame = useRef<{ p: number; mode: DiveMode }>({ p: 0, mode: 'scroll' });
-  const [Canvas, setCanvas] = useState<React.ComponentType<SummerDiveCanvasProps> | null>(null);
+  const [Canvas, setCanvas] = useState<React.ComponentType<TerraceGazeCanvasProps> | null>(null);
   const [ready, setReady] = useState(false);
   const [posterMounted, setPosterMounted] = useState(true);
   const failed = useRef(false);
@@ -123,7 +123,7 @@ export function CorridorStage() {
       }
       pending = true;
       try {
-        const mod = await import('./SummerDiveCanvas');
+        const mod = await import('./TerraceGazeCanvas');
         if (active && !reduce.matches && !failed.current) {
           canvasLoaded = true;
           setCanvas(() => mod.default);
@@ -169,15 +169,15 @@ export function CorridorStage() {
     };
 
     function applyTypography(p: number) {
-      const sample = sampleTimeline(p, Math.max(0.4, window.innerWidth / Math.max(1, stageH)));
+      const sample = sampleTerraceTimeline(p, Math.max(0.4, window.innerWidth / Math.max(1, stageH)));
       const exit = 1 - sample.titleOpacity;
-      invitation.style.opacity = String(0.94 * sample.titleOpacity);
+      invitation.style.opacity = String(0.96 * sample.titleOpacity);
       invitation.style.visibility = sample.titleOpacity <= 0.004 ? 'hidden' : 'visible';
       lines.forEach((el) => {
         const kind = el.dataset.line;
         const sign = kind === 'top' || kind === 'eyebrow' ? -1 : 1;
         const isHeadline = kind === 'top' || kind === 'bottom';
-        el.style.transform = `translate3d(${isHeadline ? sign * exit * 6 : 0}vw,${exit * sign * (isHeadline ? 2.4 : 4.5)}vh,0) scale(${1 + exit * (isHeadline ? 0.24 : 0.1)})`;
+        el.style.transform = `translate3d(${isHeadline ? -exit * 3.5 : 0}vw,${exit * sign * (isHeadline ? 2.2 : 4.0)}vh,0) scale(${1 + exit * (isHeadline ? 0.12 : 0.08)})`;
       });
       hint.style.opacity = String(sample.scrollHintOpacity);
       hint.style.visibility = sample.scrollHintOpacity <= 0.004 ? 'hidden' : 'visible';

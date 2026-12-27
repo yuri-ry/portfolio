@@ -108,14 +108,17 @@
   will-change: transform, opacity;
 }
 
-/* High-transparency luminous warm-white typography with restrained azure atmospheric shadow */
+/* High-transparency luminous warm-white typography anchored left-center on desktop so the
+   standing terrace figure (x ≈ 62.5%) stays 100% unobstructed */
 .invitation {
   z-index: 2;
   opacity: 0.96;
-  text-align: center;
+  text-align: left;
+  justify-self: start;
   position: relative;
-  margin-bottom: 15dvh;
-  padding-inline: 1.25rem;
+  margin-left: clamp(2rem, 8vw, 8.5rem);
+  margin-bottom: 16dvh;
+  padding-inline: 0.5rem;
 }
 
 .invitation p:first-child {
@@ -216,8 +219,16 @@
     transform: translate(-50%, -50%) rotate(var(--tr));
   }
 
+  .fallback-poster {
+    object-position: 59% 50%;
+  }
+
   .invitation {
-    margin-bottom: 6dvh;
+    justify-self: center;
+    text-align: center;
+    margin-left: 0;
+    margin-bottom: 48dvh;
+    padding-inline: 1.25rem;
   }
 
   .invitation h1 {

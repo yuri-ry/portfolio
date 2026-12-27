@@ -7,10 +7,9 @@ export interface CorridorCssFallbackProps {
 }
 
 /**
- * Pixel-exact Keyframe-0 WebGL poster displayed while Three.js/WebGL2 initializes,
- * under prefers-reduced-motion: reduce, or if WebGL context is unavailable.
- * Replaces the legacy 14-image CSS collage with 1 single responsive <picture> asset
- * for zero visual jump and dramatically faster First Contentful Paint.
+ * Pixel-exact Keyframe-0 poster displayed while the V14 Terrace Gaze WebGL
+ * optical compositor initializes, under prefers-reduced-motion: reduce,
+ * or if a WebGL context is unavailable.
  */
 export function CorridorCssFallback({ ready = false }: CorridorCssFallbackProps) {
   return (
@@ -21,17 +20,12 @@ export function CorridorCssFallback({ ready = false }: CorridorCssFallbackProps)
       aria-hidden="true"
     >
       <picture className="fallback-picture">
-        <source
-          media="(max-width: 767px)"
-          srcSet={withBasePath('/art/summer-dive/hero-poster-mobile.webp')}
-          type="image/webp"
-        />
         <img
           alt=""
-          src={withBasePath('/art/summer-dive/hero-poster-desktop.webp')}
+          src={withBasePath('/art/terrace-gaze/kf-01-terrace.webp')}
           className="fallback-poster"
-          width={1440}
-          height={900}
+          width={1672}
+          height={941}
           fetchPriority="high"
           decoding="async"
         />
