@@ -28,10 +28,10 @@ export interface TerraceAtmosphereUniforms {
 export const TERRACE_ATMOSPHERES: Record<TerraceTimeTheme, TerraceAtmosphereUniforms> = {
   morning: {
     theme: 'morning',
-    sunRgb: [1.0, 0.87, 0.72],
-    ambientTint: [1.02, 0.99, 0.96],
+    sunRgb: [1.0, 0.82, 0.58],
+    ambientTint: [1.03, 0.99, 0.95],
     starBoost: 0.75,
-    windowGlow: 0.15,
+    windowGlow: 0.12,
   },
   noon: {
     theme: 'noon',
@@ -42,12 +42,32 @@ export const TERRACE_ATMOSPHERES: Record<TerraceTimeTheme, TerraceAtmosphereUnif
   },
   night: {
     theme: 'night',
-    sunRgb: [0.68, 0.82, 1.0],
-    ambientTint: [0.46, 0.56, 0.78],
+    sunRgb: [0.66, 0.84, 1.0],
+    ambientTint: [0.76, 0.84, 0.98],
     starBoost: 1.45,
-    windowGlow: 0.85,
+    windowGlow: 1.0,
   },
 };
+
+/**
+ * Resolves the visitor's terrace atmosphere from local wall-clock time (or explicit ?time= override):
+ * - 05:30 – 10:59 -> morning (晨曦)
+ * - 11:00 – 17:59 -> noon (盛夏正午)
+ * - 18:00 – 05:29 -> night (星月露台)
+ */
+export function resolveTerraceTimeTheme(
+  date: Date = new Date(),
+  override?: string | null,
+): TerraceTimeTheme {
+  const normalized = override?.trim().toLowerCase();
+  if (normalized === 'morning' || normalized === 'noon' || normalized === 'night') {
+    return normalized;
+  }
+  const minutes = date.getHours() * 60 + date.getMinutes();
+  if (minutes >= 330 && minutes < 660) return 'morning';
+  if (minutes >= 660 && minutes < 1080) return 'noon';
+  return 'night';
+}
 
 /**
  * Pixel-calibrated normalized UV anchors (origin top-left [0..1]) measured directly
