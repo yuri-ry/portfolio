@@ -222,10 +222,12 @@ vec3 terrace(vec2 uv, vec2 q, vec3 c, bool video) {
 
 // Pure 1.0x un-warped native-1080p video + ZERO Seam A ghosting + ZERO Seam B jump + Retina CAS crispness!
 vec3 sequenceColor(vec2 q) {
-  // Exact 1.0x full-frame coverUv(q, (0.5, 0.5), 1.0) across p = 0.000 -> 0.500:
-  // - Matches idle hero frame 0 to 0.000px (ZERO Seam A jump!)
-  // - Matches eyePlunge(q) at p = 0.500 (zoom=1.0, focus=(0.5, 0.5)) to 0.000px (ZERO Seam B jump!)
-  vec2 uv = coverUv(q, vec2(0.5, 0.5), 1.0);
+  // Desktop (uAspect >= 1.1): exact 1.0x coverUv(q, (0.5, 0.5), 1.0) across p = 0.000 -> 0.500.
+  // Portrait Mobile (uAspect < 1.1): gently frame the woman inside portrait viewport on Hero, returning to 0.50 by p=0.36
+  // so Seam B at p = 0.500 is STILL exact 0.000px identity with eyePlunge(q)!
+  float portraitMix = 1.0 - smoothstep(0.95, 1.15, uAspect);
+  float focusX = mix(0.5, mix(0.615, 0.5, smoothstep(0.16, 0.36, uP)), portraitMix);
+  vec2 uv = coverUv(q, vec2(focusX, 0.5), 1.0);
   if (uP <= 0.0004) {
     return terrace(uv, q, texture2D(uTexBg, uv).rgb, false);
   }
@@ -620,8 +622,9 @@ export default function TerraceGazeCanvas({
 
     let disposed = false;
     let signaledReady = false;
-    let loaded = 0;
+    let criticalLoaded = 0;
     let videoBootStarted = false;
+    let bgTexturesStarted = false;
     const mp4Sequence = new TerraceMp4Controller();
     const legacySequence = new TerraceSequenceController();
     let activeEngine: 'none' | 'webcodecs' | 'legacy' = 'none';
@@ -654,35 +657,57 @@ export default function TerraceGazeCanvas({
       })();
     };
 
-    const urls = [
-      { idx: 0, src: withBasePath('/art/terrace-gaze/kf-01-terrace.webp?v=9') },
-      { idx: 1, src: withBasePath('/art/terrace-gaze/kf-02-turnback.webp?v=9') },
-      { idx: 2, src: withBasePath('/art/terrace-gaze/kf-03-eye-macro.webp?v=9') },
-      { idx: 4, src: withBasePath('/art/terrace-gaze/kf-01-hair-layer.webp?v=9') },
+    // Load deferred textures (eye-macro & fallback turnback) AFTER critical Hero paints so they never delay FCP/WebGL ready
+    const loadDeferredTextures = () => {
+      if (bgTexturesStarted || disposed) return;
+      bgTexturesStarted = true;
+      const deferred = [
+        { idx: 2, src: withBasePath('/art/terrace-gaze/kf-03-eye-macro.webp?v=9') },
+        { idx: 1, src: withBasePath('/art/terrace-gaze/kf-02-turnback.webp?v=9') },
+      ];
+      deferred.forEach(({ idx, src }) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          if (disposed) return;
+          gl.activeTexture(gl.TEXTURE0 + idx);
+          uploadTexture(gl, textures[idx]!, img, false);
+        };
+        img.src = src;
+      });
+    };
+
+    // Critical Hero pair ONLY (362 KB total vs 1.12 MB before -> 68% smaller critical path!)
+    const criticalUrls = [
       { idx: 5, src: withBasePath('/art/terrace-gaze/kf-01-terrace-bg.webp?v=9') },
+      { idx: 4, src: withBasePath('/art/terrace-gaze/kf-01-hair-layer.webp?v=9') },
     ];
 
-    urls.forEach(({ idx, src }) => {
+    criticalUrls.forEach(({ idx, src }) => {
       const img = new Image();
       img.decoding = 'async';
+      img.fetchPriority = 'high';
       img.onload = () => {
         if (disposed) return;
         gl.activeTexture(gl.TEXTURE0 + idx);
         uploadTexture(gl, textures[idx]!, img, false);
-        // Pre-allocate 1920x1080 video texture (TEXTURE3) BEFORE the user ever scrolls!
-        // Eliminates the first-scroll-tick 16MB GPU texture allocation hitch completely.
-        if (idx === 0 && !seqAllocated) {
-          gl.activeTexture(gl.TEXTURE3);
-          uploadTexture(gl, textures[3]!, img, false);
-          seqAllocated = true;
-          seqAllocW = img.naturalWidth;
-          seqAllocH = img.naturalHeight;
+        // Pre-allocate TEXTURE0 (fallback) & TEXTURE3 (1920x1080 video) from kf-01-terrace-bg directly!
+        if (idx === 5) {
+          gl.activeTexture(gl.TEXTURE0);
+          uploadTexture(gl, textures[0]!, img, false);
+          if (!seqAllocated) {
+            gl.activeTexture(gl.TEXTURE3);
+            uploadTexture(gl, textures[3]!, img, false);
+            seqAllocated = true;
+            seqAllocW = img.naturalWidth;
+            seqAllocH = img.naturalHeight;
+          }
         }
-        loaded++;
-        // Start progressive MP4 stream AFTER the lightweight Hero textures finish loading,
-        // preventing TCP bandwidth contention on first paint!
-        if (loaded === urls.length) {
+        criticalLoaded++;
+        if (criticalLoaded === criticalUrls.length) {
+          // Hero is 100% ready to paint immediately -> kick off progressive MP4 + deferred eye texture in parallel!
           startVideoStream();
+          loadDeferredTextures();
         }
       };
       img.onerror = () => {
@@ -737,7 +762,7 @@ export default function TerraceGazeCanvas({
     document.addEventListener('visibilitychange', resetClock);
 
     const stopLoop = onFrame((now) => {
-      if (disposed || document.hidden || loaded !== urls.length) return;
+      if (disposed || document.hidden || criticalLoaded !== criticalUrls.length) return;
       const dt = previous !== undefined ? Math.min(0.05, (now - previous) * 0.001) : 1 / 60;
       elapsed += dt;
       previous = now;

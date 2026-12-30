@@ -165,7 +165,7 @@ export function CorridorStage() {
       canvasDeferTimer = window.setTimeout(() => {
         clearHeroDefer();
         void loadCanvas();
-      }, 900);
+      }, 250);
     };
 
     function applyTypography(p: number) {
