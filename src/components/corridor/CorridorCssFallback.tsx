@@ -7,9 +7,9 @@ export interface CorridorCssFallbackProps {
 }
 
 /**
- * Pixel-exact Keyframe-0 poster displayed while the V14 Terrace Gaze WebGL
- * optical compositor initializes, under prefers-reduced-motion: reduce,
- * or if a WebGL context is unavailable.
+ * Pixel-exact Keyframe-0 LCP poster (< 52KB WebP, matched pixel-for-pixel to frame 0001)
+ * displayed while the V14 Terrace Gaze WebGL optical compositor initializes, under
+ * prefers-reduced-motion: reduce, or if a WebGL context is unavailable.
  */
 export function CorridorCssFallback({ ready = false }: CorridorCssFallbackProps) {
   return (
@@ -22,10 +22,10 @@ export function CorridorCssFallback({ ready = false }: CorridorCssFallbackProps)
       <picture className="fallback-picture">
         <img
           alt=""
-          src={withBasePath('/art/terrace-gaze/kf-01-terrace.webp')}
+          src={withBasePath('/art/terrace-gaze/kf-01-poster.webp?v=9')}
           className="fallback-poster"
-          width={1672}
-          height={941}
+          width={1280}
+          height={720}
           fetchPriority="high"
           decoding="async"
         />

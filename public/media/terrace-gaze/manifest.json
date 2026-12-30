@@ -1,9 +1,18 @@
 {
-  "version": 1,
-  "enabled": false,
-  "frameCount": 0,
-  "width": 1344,
-  "height": 756,
-  "pattern": "/media/terrace-gaze/frames/frame-%04d.webp",
-  "handoffP": 0.72
+  "version": 9,
+  "enabled": true,
+  "fps": 64,
+  "gop": 6,
+  "frameCount": 637,
+  "width": 1920,
+  "height": 1080,
+  "videoUrl": "/media/terrace-gaze/terrace-1080p-v9.mp4",
+  "mobileVideoUrl": "/media/terrace-gaze/terrace-540p-v9.mp4",
+  "mobileWidth": 960,
+  "mobileHeight": 540,
+  "handoffP": 0.5,
+  "eyeAlignOffset": {
+    "x": 0,
+    "y": 0
+  }
 }

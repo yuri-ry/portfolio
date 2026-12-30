@@ -23,6 +23,8 @@ export const SNELL_CRITICAL_DEG = Math.asin(1 / WATER_IOR) * RAD_TO_DEG;
 export const SNELL_MIN_ELEVATION_DEG = 90 - SNELL_CRITICAL_DEG;
 
 export const GALLERY_START_P = 0.78;
+/** Project bubbles begin rising cleanly right after compact V13-style small -> glass bubble waves */
+export const PROJECT_BUBBLE_START_P = 0.785;
 export const LIVE_PHYSICS_P = 0.9;
 export const GALLERY_INTERACTIVE_P = 0.93;
 export const VISUAL_COMPLETE_P = 0.994;
@@ -756,9 +758,9 @@ export interface BubbleEmergenceSample {
 }
 
 export function bubbleEmergenceWindow(index: number, totalCount: number): BubbleEmergenceWindow {
-  const step = 0.075 / Math.max(3, totalCount - 1);
-  const start = Number((GALLERY_START_P + index * step).toFixed(6));
-  const end = Number((start + 0.095).toFixed(6));
+  const step = 0.068 / Math.max(3, totalCount - 1);
+  const start = Number((PROJECT_BUBBLE_START_P + index * step).toFixed(6));
+  const end = Number((start + 0.088).toFixed(6));
   return { start, end };
 }
 
@@ -776,9 +778,9 @@ export function sampleBubbleEmergence(
   const e = t * t * (6 - 8 * t + 3 * t * t);
   return {
     t,
-    scale: 0.44 + 0.56 * e,
-    offsetY: (1 - e) * Math.min(260, 215 + 15 * index),
-    opacity: smooth(0, 0.86, t),
+    scale: 0.36 + 0.64 * e,
+    offsetY: (1 - e) * Math.min(285, 235 + 14 * index),
+    opacity: smooth(0, 0.84, t),
     sheen: 1 - t,
   };
 }
@@ -788,7 +790,7 @@ export function galleryChromeReveal(p: number): number {
 }
 
 export function galleryDecorReveal(p: number): number {
-  return smooth(0.91, 0.992, p);
+  return smooth(0.91, 0.985, p);
 }
 
 // ---------------------------------------------------------------------------

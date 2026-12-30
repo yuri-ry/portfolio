@@ -8,13 +8,13 @@ export const siteConfig = {
   siteUrl: 'https://yuri-ry.github.io',
   corridor: {
     eyebrow: '',
-    headlineTop: '别在岸上看',
-    headlineBottom: '好玩的都在水下',
+    headlineTop: '等你许久了',
+    headlineBottom: '往前看',
     subline: 'GEO 增长 · AI 工程 · 创意作品集',
-    scrollHint: '向下潜入',
+    scrollHint: '向下前进',
   },
   gallery: {
-    heading: '泡泡似乎可以戳破',
+    heading: '你来了，试着戳破泡泡',
     lead: '',
   },
   about: {

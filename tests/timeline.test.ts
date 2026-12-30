@@ -161,23 +161,26 @@ describe('V11.3 SUMMER DIVE smooth-arc deep-ocean timeline contracts', () => {
     expect(freeFallDrop('leaf', dt)).toBeGreaterThan(freeFallDrop('petal', dt));
   });
 
-  it('choreographs 5-stage deep-ocean reveal: project bubbles -> gallery text -> floating decor, unified in deep-ocean blue', () => {
-    expect(sampleBubbleEmergence(0, 4, 0.8).opacity).toBeGreaterThan(0);
-    expect(sampleBubbleEmergence(1, 4, 0.8).opacity).toBe(0);
+  it('choreographs 5-stage deep-ocean reveal: small -> large glass -> project bubbles -> gallery text -> floating decor', () => {
+    // Strictly ZERO project bubbles at p <= 0.785 so compact V13-style small & glass waves play cleanly first!
+    expect(sampleBubbleEmergence(0, 6, 0.74).opacity).toBe(0);
+    expect(sampleBubbleEmergence(0, 6, 0.78).opacity).toBe(0);
+    expect(sampleBubbleEmergence(0, 4, 0.80).opacity).toBeGreaterThan(0);
+    expect(sampleBubbleEmergence(1, 4, 0.80).opacity).toBe(0);
     expect(galleryChromeReveal(0.88)).toBe(0);
     expect(galleryChromeReveal(0.9)).toBeGreaterThan(0);
     expect(galleryDecorReveal(0.91)).toBe(0);
     expect(galleryChromeReveal(0.955)).toBe(1);
     expect(galleryDecorReveal(0.955)).toBeGreaterThan(0);
-    expect(galleryDecorReveal(0.992)).toBe(1);
+    expect(galleryDecorReveal(0.985)).toBe(1);
 
     for (const total of [1, 4, 5, 7, 20]) {
       for (let i = 0; i < total; i++) {
         const w = bubbleEmergenceWindow(i, total);
-        expect(w.start).toBeCloseTo(0.78 + (i * 0.075) / Math.max(3, total - 1), 6);
-        expect(w.end - w.start).toBeCloseTo(0.095, 6);
+        expect(w.start).toBeCloseTo(0.785 + (i * 0.068) / Math.max(3, total - 1), 6);
+        expect(w.end - w.start).toBeCloseTo(0.088, 6);
         expect(w.end).toBeLessThanOrEqual(0.95);
-        expect(sampleBubbleEmergence(i, total, w.start).offsetY).toBeGreaterThanOrEqual(210);
+        expect(sampleBubbleEmergence(i, total, w.start).offsetY).toBeGreaterThanOrEqual(230);
         const done = sampleBubbleEmergence(i, total, w.end);
         expect(done).toEqual({ t: 1, scale: 1, offsetY: 0, opacity: 1, sheen: 0 });
       }

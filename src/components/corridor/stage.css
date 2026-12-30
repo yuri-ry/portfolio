@@ -1,6 +1,6 @@
 :root {
-  --dive-gallery-bg: #0d6ea8;
-  --dive-run: 820dvh;
+  --dive-gallery-bg: #178dc9;
+  --dive-run: 760dvh;
   --gallery-tail: 200dvh;
 }
 
@@ -209,7 +209,7 @@
 
 @media (max-width: 767px), (orientation: portrait) {
   :root {
-    --dive-run: 580dvh;
+    --dive-run: 540dvh;
   }
 
   .macro-layer > div {
@@ -227,13 +227,14 @@
     justify-self: center;
     text-align: center;
     margin-left: 0;
-    margin-bottom: 48dvh;
+    margin-bottom: 57dvh;
     padding-inline: 1.25rem;
   }
 
   .invitation h1 {
-    font-size: clamp(34px, 10.2vw, 58px);
-    line-height: 1.24;
+    font-size: clamp(32px, 9.6vw, 54px);
+    line-height: 1.2;
+    margin: 0.8vh auto 1.2vh;
   }
 
   .invitation p:first-child {

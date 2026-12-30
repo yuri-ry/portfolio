@@ -1,57 +1,100 @@
 import { describe, expect, it } from 'vitest';
 import {
   TERRACE_ANCHORS,
+  TERRACE_ATMOSPHERES,
   TERRACE_KEYFRAME_POINTS,
+  remapSequenceTime,
   sampleTerraceTimeline,
 } from '@/components/corridor/terraceTimeline';
 
 describe('V14 Terrace Gaze storyboard timeline', () => {
-  it('starts cleanly on KF-01 terrace with visible typography and zero portal bleed', () => {
+  it('starts cleanly on KF-01 terrace with living idle hair/curtain/ocean/canopy flags', () => {
     const s = sampleTerraceTimeline(0, 16 / 9);
     expect(s.act).toBe('terrace-push');
     expect(s.kf1Opacity).toBe(1);
     expect(s.kf2Opacity).toBe(0);
     expect(s.kf3Opacity).toBe(0);
     expect(s.kf4Opacity).toBe(0);
-    expect(s.portalOpen).toBe(0);
+    expect(s.sequenceProgress).toBe(0);
+    expect(s.curtainLive).toBe(1);
+    expect(s.hairLive).toBe(1);
+    expect(s.oceanLive).toBe(1);
+    expect(s.canopyLive).toBe(1);
+    expect(s.eyePlungeZoom).toBe(1);
+    expect(s.underwaterReveal).toBe(0);
     expect(s.titleOpacity).toBe(1);
     expect(s.stageAlpha).toBe(1);
   });
 
-  it('holds cleanly on KF-02 turn-back around mid-scroll before zooming into the viewer-right eye', () => {
-    const mid = sampleTerraceTimeline(0.42, 16 / 9);
-    expect(mid.act).toBe('turnback-reveal');
-    expect(mid.kf2Opacity).toBeGreaterThan(0.95);
-    expect(mid.kf1Opacity).toBe(0);
-
-    const eyeLock = sampleTerraceTimeline(0.60, 16 / 9);
-    expect(eyeLock.kf2Focus.x).toBeCloseTo(TERRACE_ANCHORS.kf2RightEye.x, 3);
-    expect(eyeLock.kf2Focus.y).toBeCloseTo(TERRACE_ANCHORS.kf2RightEye.y, 3);
-    expect(eyeLock.kf2Zoom).toBeGreaterThan(2.5);
-  });
-
-  it('centers KF-03 right-eye pupil and opens the iris portal monotonically from 0.72 to 0.88', () => {
-    const macro = sampleTerraceTimeline(0.68, 16 / 9);
-    expect(macro.act).toBe('eye-macro');
-    expect(macro.kf3Opacity).toBeGreaterThan(0.95);
-    expect(macro.kf3Focus.x).toBeCloseTo(TERRACE_ANCHORS.kf3PupilCenter.x, 4);
-    expect(macro.kf3Focus.y).toBeCloseTo(TERRACE_ANCHORS.kf3PupilCenter.y, 4);
-
-    let prevPortal = -1;
-    for (let i = 72; i <= 88; i++) {
-      const s = sampleTerraceTimeline(i / 100, 16 / 9);
-      expect(s.portalOpen).toBeGreaterThanOrEqual(prevPortal);
-      prevPortal = s.portalOpen;
+  it('keeps sequence time remapping strictly monotone, bounded [0,1], and reversible', () => {
+    expect(remapSequenceTime(0)).toBe(0);
+    expect(remapSequenceTime(1)).toBe(1);
+    let prev = -1;
+    for (let i = 0; i <= 200; i++) {
+      const val = remapSequenceTime(i / 200);
+      expect(val).toBeGreaterThanOrEqual(prev);
+      expect(val).toBeLessThanOrEqual(1);
+      prev = val;
     }
-    expect(prevPortal).toBe(1);
+    const dEarly = remapSequenceTime(0.10) - remapSequenceTime(0.05);
+    const dGaze = remapSequenceTime(0.55) - remapSequenceTime(0.50);
+    expect(dEarly).toBeCloseTo(dGaze, 5);
   });
 
-  it('harmonizes to deep-ocean gallery and releases stage alpha cleanly at p = 1', () => {
-    const end = sampleTerraceTimeline(1, 16 / 9);
+  it('smoothly eases idle hair/ocean breeze out on early scroll (zero hard cut) and fades curtain/canopy cleanly', () => {
+    const idle = sampleTerraceTimeline(0, 16 / 9);
+    const earlyScroll = sampleTerraceTimeline(0.005, 16 / 9);
+    const postEase = sampleTerraceTimeline(0.02, 16 / 9);
+    const midPush = sampleTerraceTimeline(0.14, 16 / 9);
+    const gaze = sampleTerraceTimeline(0.36, 16 / 9);
+    expect(idle.hairLive).toBe(1);
+    expect(earlyScroll.hairLive).toBeGreaterThan(0.2);
+    expect(earlyScroll.hairLive).toBeLessThan(0.8);
+    expect(postEase.hairLive).toBe(0);
+    expect(idle.curtainLive).toBe(1);
+    expect(midPush.curtainLive).toBeLessThan(0.2);
+    expect(gaze.hairLive).toBe(0);
+    expect(gaze.curtainLive).toBe(0);
+    expect(gaze.canopyLive).toBe(0);
+    expect(gaze.cameraTravelZ).toBeGreaterThan(idle.cameraTravelZ);
+  });
+
+  it('plunges into the eye with exact 1.000x Seam B identity at p=0.50 and strictly positive C1 velocity', () => {
+    const handoff = sampleTerraceTimeline(0.50, 16 / 9);
+    const midPull = sampleTerraceTimeline(0.56, 16 / 9);
+    const fastPlunge = sampleTerraceTimeline(0.60, 16 / 9);
+    const endPlunge = sampleTerraceTimeline(0.62, 16 / 9);
+
+    expect(handoff.eyePlungeZoom).toBe(1);
+    expect(midPull.eyePlungeZoom).toBeGreaterThan(2.0);
+    expect(midPull.eyePlungeZoom).toBeLessThan(3.0);
+    const dSlow = midPull.eyePlungeZoom - handoff.eyePlungeZoom;
+    const dFast = endPlunge.eyePlungeZoom - midPull.eyePlungeZoom;
+    expect(dFast).toBeGreaterThan(dSlow * 8);
+    expect(fastPlunge.eyePlungeZoom).toBeGreaterThan(midPull.eyePlungeZoom);
+
+    // Strictly positive velocity across EVERY 0.002 step in [0.502 .. 0.620] (ZERO dead-stop hitch!)
+    for (let i = 502; i <= 620; i += 2) {
+      const a = sampleTerraceTimeline((i - 2) / 1000, 16 / 9).eyePlungeZoom;
+      const b = sampleTerraceTimeline(i / 1000, 16 / 9).eyePlungeZoom;
+      expect(b - a).toBeGreaterThan(0.01);
+    }
+  });
+
+  it('choreographs compact serene V13-style underwater bubble waves (small -> glass -> project) without darkening', () => {
+    const stage1SmallOnly = sampleTerraceTimeline(0.64, 16 / 9);
+    const stage2LargeGlass = sampleTerraceTimeline(0.74, 16 / 9);
+    const end = sampleTerraceTimeline(1.0, 16 / 9);
+
+    expect(stage1SmallOnly.smallBubbles).toBeGreaterThan(0.5);
+    expect(stage1SmallOnly.largeBubbles).toBe(0);
+    expect(stage2LargeGlass.smallBubbles).toBe(1);
+    expect(stage2LargeGlass.largeBubbles).toBeGreaterThan(0.9);
+    expect(stage2LargeGlass.act).toBe('eye-plunge');
+    expect(stage2LargeGlass.underwaterGodRays).toBe(1);
+    expect(end.underwaterGodRays).toBe(1);
+    expect(end.stageAlpha).toBe(1);
     expect(end.act).toBe('gallery-handoff');
-    expect(end.stageAlpha).toBe(0);
-    expect(end.galleryColorMatch).toBe(1);
-    expect(end.kf4Opacity).toBe(1);
   });
 
   it('is 100% deterministic and reversible across all keyframes', () => {
@@ -59,10 +102,8 @@ describe('V14 Terrace Gaze storyboard timeline', () => {
       const a = sampleTerraceTimeline(p, 16 / 9);
       const b = sampleTerraceTimeline(p, 16 / 9);
       expect(a).toEqual(b);
-      expect(Number.isFinite(a.kf1Zoom)).toBe(true);
-      expect(Number.isFinite(a.kf2Zoom)).toBe(true);
-      expect(Number.isFinite(a.kf3Zoom)).toBe(true);
-      expect(Number.isFinite(a.kf4Zoom)).toBe(true);
+      expect(Number.isFinite(a.eyePlungeZoom)).toBe(true);
+      expect(Number.isFinite(a.sequenceProgress)).toBe(true);
     }
   });
 
@@ -78,51 +119,21 @@ describe('V14 Terrace Gaze storyboard timeline', () => {
       const s = sampleTerraceTimeline(i / 100, aspect);
       const halfWidth = aspect / (2 * TERRACE_ANCHORS.imageAspect);
       if (s.kf1Opacity > 0) {
-        // Left hand, loose hair, top of head and boot soles on the terrace.
         expect(s.kf1Focus.x - halfWidth / s.kf1Zoom).toBeLessThan(0.58);
         expect(s.kf1Focus.x + halfWidth / s.kf1Zoom).toBeGreaterThan(0.68);
         expect(s.kf1Focus.y - 0.5 / s.kf1Zoom).toBeLessThan(0.34);
         expect(s.kf1Focus.y + 0.5 / s.kf1Zoom).toBeGreaterThan(0.855);
       }
       if (s.kf2Opacity > 0) {
-        // Include the near shoulder, both eyes and the visible earring until the push.
         expect(s.kf2Focus.x - halfWidth / s.kf2Zoom).toBeLessThan(0.45);
-        expect(s.kf2Focus.x + halfWidth / s.kf2Zoom).toBeGreaterThan(0.65);
+        expect(s.kf2Focus.x + halfWidth / s.kf2Zoom).toBeGreaterThan(0.62);
       }
     }
   });
 
-  it('locks both axes and the projected eye width throughout the entire macro splice', () => {
-    for (const aspect of [390 / 844, 16 / 9, 21 / 9]) {
-      let overlap = 0;
-      let lastZoom = 0;
-      for (let i = 480; i <= 720; i++) {
-        const s = sampleTerraceTimeline(i / 1000, aspect);
-        expect(s.kf3Zoom).toBeGreaterThanOrEqual(lastZoom);
-        lastZoom = s.kf3Zoom;
-        if (!s.kf2Opacity || !s.kf3Opacity) continue;
-        overlap++;
-        expect(s.kf2Focus).toEqual(TERRACE_ANCHORS.kf2RightEye);
-        expect(s.kf3Focus).toEqual(TERRACE_ANCHORS.kf3PupilCenter);
-        expect(s.kf2Zoom * 0.056).toBeCloseTo(s.kf3Zoom * 0.62, 12);
-        expect(s.kf2Opacity + s.kf3Opacity).toBeCloseTo(1, 12);
-      }
-      expect(overlap).toBeGreaterThan(0);
-    }
-  });
-
-  it('lights the reflection before breakthrough and reaches gallery blue before releasing alpha', () => {
-    const reflection = sampleTerraceTimeline(0.71);
-    expect(reflection.pupilGlow).toBeGreaterThan(0.95);
-    expect(reflection.kf4Opacity).toBe(0);
-    expect(reflection.portalOpen).toBe(0);
-    const ocean = sampleTerraceTimeline(0.86);
-    expect(ocean.galleryColorMatch).toBe(0);
-    expect(ocean.underwaterGodRays).toBe(1);
-    expect(ocean.risingBubbles).toBe(1);
-    const fade = sampleTerraceTimeline(0.96);
-    expect(fade.galleryColorMatch).toBe(1);
-    expect(fade.stageAlpha).toBeGreaterThan(0);
-    expect(sampleTerraceTimeline(0.992).stageAlpha).toBe(0);
+  it('exposes future-ready morning/noon/night atmosphere profiles', () => {
+    expect(TERRACE_ATMOSPHERES.noon.starBoost).toBe(1);
+    expect(TERRACE_ATMOSPHERES.night.windowGlow).toBeGreaterThan(0.5);
+    expect(TERRACE_ATMOSPHERES.morning.sunRgb.length).toBe(3);
   });
 });

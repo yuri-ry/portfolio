@@ -18,9 +18,9 @@ export default function HomePage() {
       <div
         className="yuzu-grain relative w-full"
         style={{
-          // 统一深水区澄澈海洋蓝，与 WebGL 水下终态 #0d6ea8 100% 无缝衔接，彻底消除蓝→绿割裂与分层横线
+          // 保持清澈明亮的盛夏阳光海底色调（与入眼后丁达尔海底 1:1 衔接，永不暗沉）
           background:
-            'linear-gradient(180deg, var(--dive-gallery-bg, #0d6ea8) 0%, #0d6ea8 88%, #0a588c 96%, #084876 100%)',
+            'linear-gradient(180deg, #2cb4dc 0%, #178dc9 36%, #1175b5 72%, #0c5d97 100%)',
         }}
       >
         <CorridorStage />

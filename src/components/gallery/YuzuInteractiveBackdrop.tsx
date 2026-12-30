@@ -56,83 +56,97 @@ function drawAtmosphere(
   if (opacity <= 0.005) return;
   ctx.save();
 
-  // 1. Overhead sunlit diagonal volumetric rays (soft horizontal-feathered Gaussian shafts)
-  const rayCount = mobile ? 3 : 4;
+  // 1. Bright overhead sunlit cyan-turquoise water surface glow (Snell window matching WebGL ocean!)
   ctx.globalCompositeOperation = 'screen';
+  const topGlow = ctx.createRadialGradient(w * 0.34, -h * 0.06, 12, w * 0.34, h * 0.08, Math.max(w, h) * 0.72);
+  topGlow.addColorStop(0, `rgba(182, 246, 255, ${(0.34 * opacity).toFixed(4)})`);
+  topGlow.addColorStop(0.35, `rgba(116, 224, 250, ${(0.18 * opacity).toFixed(4)})`);
+  topGlow.addColorStop(1, 'rgba(20, 140, 200, 0)');
+  ctx.fillStyle = topGlow;
+  ctx.fillRect(0, 0, w, h * 0.78);
+
+  // 2. Crisp luminous overhead diagonal Tyndall volumetric god-rays (retained permanently!)
+  const rayCount = mobile ? 5 : 7;
   for (let i = 0; i < rayCount; i++) {
-    const sway = Math.sin(t * (0.28 + i * 0.07) + i * 1.9);
-    const originX = w * (0.18 + i * 0.25) + sway * 36;
-    const beamWidth = w * (mobile ? 0.34 : 0.22);
-    const rayH = h * (0.76 + (i % 2) * 0.14);
-    const pulse = (0.044 + 0.02 * Math.sin(t * 0.46 + i * 2.3)) * opacity;
+    const sway = Math.sin(t * (0.26 + i * 0.06) + i * 1.7);
+    const originX = w * (0.06 + (i / (rayCount - 1)) * 0.78) + sway * 28;
+    const beamWidth = w * (mobile ? 0.22 : 0.14) * (0.85 + 0.3 * (i % 2));
+    const rayH = h * (0.82 + (i % 3) * 0.08);
+    const pulse = (0.085 + 0.032 * Math.sin(t * 0.48 + i * 2.1)) * opacity;
     ctx.save();
-    ctx.translate(originX, -20);
-    ctx.rotate(0.24 + i * 0.02);
+    ctx.translate(originX, -30);
+    ctx.rotate(0.22 + i * 0.015);
     const across = ctx.createLinearGradient(-beamWidth, 0, beamWidth, 0);
-    across.addColorStop(0, 'rgba(150, 236, 255, 0)');
-    across.addColorStop(0.28, `rgba(164, 240, 255, ${(pulse * 0.45).toFixed(4)})`);
-    across.addColorStop(0.5, `rgba(218, 250, 255, ${(pulse * 1.15).toFixed(4)})`);
-    across.addColorStop(0.72, `rgba(255, 246, 206, ${(pulse * 0.4).toFixed(4)})`);
-    across.addColorStop(1, 'rgba(150, 236, 255, 0)');
+    across.addColorStop(0, 'rgba(155, 240, 255, 0)');
+    across.addColorStop(0.28, `rgba(176, 244, 255, ${(pulse * 0.55).toFixed(4)})`);
+    across.addColorStop(0.5, `rgba(228, 252, 255, ${(pulse * 1.25).toFixed(4)})`);
+    across.addColorStop(0.72, `rgba(255, 248, 214, ${(pulse * 0.52).toFixed(4)})`);
+    across.addColorStop(1, 'rgba(155, 240, 255, 0)');
     ctx.fillStyle = across;
     ctx.fillRect(-beamWidth, 0, beamWidth * 2, rayH);
     ctx.restore();
   }
-  // Smoothly erase ray alpha toward the deeper bottom (canvas only holds rays so far)
   ctx.globalCompositeOperation = 'destination-out';
-  const depthFade = ctx.createLinearGradient(0, h * 0.2, 0, h * 0.86);
+  const depthFade = ctx.createLinearGradient(0, h * 0.24, 0, h * 0.92);
   depthFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
   depthFade.addColorStop(1, 'rgba(0, 0, 0, 1)');
   ctx.fillStyle = depthFade;
-  ctx.fillRect(0, h * 0.2, w, h * 0.8);
+  ctx.fillRect(0, h * 0.24, w, h * 0.76);
   ctx.globalCompositeOperation = 'screen';
 
-  // 2. Overhead subtle sunlit water caustic shimmer ribbons
-  for (let r = 0; r < 3; r++) {
-    const yBase = h * (0.07 + r * 0.075);
-    const ribbonAlpha = (0.055 - r * 0.012) * opacity;
-    ctx.strokeStyle = r === 0 ? `rgba(218, 251, 255, ${ribbonAlpha.toFixed(4)})` : `rgba(136, 232, 255, ${ribbonAlpha.toFixed(4)})`;
-    ctx.lineWidth = 22 - r * 4;
+  // 3. Flowing dual-layer underwater caustic shimmer mesh across upper & mid ocean
+  const ribbonRows = mobile ? 4 : 6;
+  for (let r = 0; r < ribbonRows; r++) {
+    const yBase = h * (0.06 + r * 0.115);
+    const ribbonAlpha = (0.11 - r * 0.014) * opacity;
+    ctx.strokeStyle =
+      r % 2 === 0
+        ? `rgba(216, 252, 255, ${ribbonAlpha.toFixed(4)})`
+        : `rgba(148, 236, 255, ${(ribbonAlpha * 0.85).toFixed(4)})`;
+    ctx.lineWidth = Math.max(2.2, 5.2 - r * 0.5);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    const steps = 10;
+    const steps = 16;
     for (let s = 0; s <= steps; s++) {
       const px = (w * s) / steps;
       const py =
         yBase +
-        Math.sin(s * 0.9 + t * (0.55 + r * 0.14) + r * 2.1) * (10 + r * 4) +
-        Math.cos(s * 1.6 - t * 0.35) * 6;
+        Math.sin(s * 0.85 + t * (0.62 + r * 0.11) + r * 1.9) * (14 + r * 3) +
+        Math.cos(s * 1.55 - t * 0.42 + r) * 8;
       if (s === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.stroke();
   }
 
-  // 3. Ambient rising deep-ocean micro-bubbles & sunlit dust motes
+  // 4. Rich multi-size rising sunlit underwater bubbles (small micro-bubbles + larger crystal bubbles)
   ctx.globalCompositeOperation = 'source-over';
-  const moteCount = mobile ? 14 : 24;
+  const moteCount = mobile ? 26 : 48;
   for (let m = 0; m < moteCount; m++) {
     const sx = seed(m * 19 + 3);
     const sy = seed(m * 19 + 7);
-    const sp = 11 + seed(m * 19 + 11) * 18;
-    const rad = 1.4 + seed(m * 19 + 13) * 2.4;
-    const span = h + 60;
-    const y = span - ((sy * span + t * sp) % span) - 30;
-    const x = sx * w + Math.sin(t * (0.65 + sx * 0.6) + m * 1.7) * 14;
+    const isMedium = m % 5 === 0;
+    const sp = isMedium ? 14 + seed(m * 19 + 11) * 14 : 18 + seed(m * 19 + 11) * 22;
+    const rad = isMedium
+      ? 5.5 + seed(m * 19 + 13) * 7.5
+      : 1.6 + seed(m * 19 + 13) * 3.0;
+    const span = h + 80;
+    const y = span - ((sy * span + t * sp) % span) - 40;
+    const x = sx * w + Math.sin(t * (0.65 + sx * 0.6) + m * 1.7) * (isMedium ? 22 : 14);
     const edgeFade = smooth(0, 90, y) * (1 - smooth(h - 90, h, y));
-    const a = (0.24 + 0.32 * seed(m * 19 + 17)) * edgeFade * opacity;
+    const a = (isMedium ? 0.48 : 0.34 + 0.34 * seed(m * 19 + 17)) * edgeFade * opacity;
     if (a <= 0.01) continue;
     ctx.globalAlpha = a;
     ctx.beginPath();
     ctx.arc(x, y, rad, 0, Math.PI * 2);
-    ctx.fillStyle = m % 4 === 0 ? 'rgba(255, 247, 206, 0.36)' : 'rgba(176, 240, 255, 0.28)';
+    ctx.fillStyle = isMedium ? 'rgba(180, 244, 255, 0.14)' : 'rgba(196, 246, 255, 0.28)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(232, 252, 255, 0.62)';
-    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = isMedium ? 'rgba(232, 253, 255, 0.72)' : 'rgba(236, 253, 255, 0.66)';
+    ctx.lineWidth = isMedium ? 1.05 : 0.75;
     ctx.stroke();
-    if (rad > 2.1) {
+    if (rad > 2.2) {
       ctx.beginPath();
-      ctx.arc(x - rad * 0.32, y - rad * 0.34, rad * 0.28, 0, Math.PI * 2);
+      ctx.arc(x - rad * 0.32, y - rad * 0.34, rad * 0.26, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
     }
@@ -380,7 +394,11 @@ export function YuzuInteractiveBackdrop() {
       const t = still ? 0 : now * 0.001;
       const exit = leaving ? 1 - clamp((now - leaving) / 420) : 1;
       ctx.clearRect(0, 0, w, h);
-      const atmoOpacity = (still ? 1 : smooth(0.88, 0.96, progress)) * exit;
+      // When CorridorStage WebGL sunlit ocean is live behind #gallery, keep 2D atmosphere ultra-light
+      // so we don't draw straight 2D wave lines on top of the organic WebGL caustics!
+      const glOceanLive =
+        document.querySelector('.summer-stage')?.getAttribute('data-webgl') === 'true';
+      const atmoOpacity = glOceanLive ? 0 : (still ? 1 : smooth(0.84, 0.915, progress)) * exit;
       drawAtmosphere(ctx, w, h, t, atmoOpacity, w < 768);
       for (let i = 0; i < items.length; i++) {
         const a = items[i]!;

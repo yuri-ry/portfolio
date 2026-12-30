@@ -225,10 +225,10 @@ export function CorridorStage() {
         if (lastP < 0 || lastP < 0.2 || p < 0.2) {
           applyTypography(p);
         }
-        // Keep .summer-stage at opacity 1 when WebGL handles its own smooth fade (0.93 -> 0.992),
-        // preventing double-fade or horizon-gradient bleedthrough (Fig 1 root cause).
+        // Keep .summer-stage & .viewfinder (pointer-events: none, z-index 20) alive behind #gallery (z-index 30)
+        // so the bright sunlit Tyndall god-rays, organic caustics & micro-bubbles NEVER darken at p = 1.
         stage.style.opacity = '1';
-        viewfinder.style.visibility = p >= 0.993 ? 'hidden' : 'visible';
+        viewfinder.style.visibility = 'visible';
 
         const fallbackEl = stage.querySelector<HTMLElement>('.fallback-world');
         if (fallbackEl) {
