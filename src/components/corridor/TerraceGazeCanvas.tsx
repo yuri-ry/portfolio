@@ -291,38 +291,25 @@ vec3 terrace(vec2 uv, vec2 q, vec3 c) {
     c = illuminate(c, uSunColor * safe * (0.032 + 0.116 * silk * silk));
   }
 
-  // 2. Seamless diffeomorphic sea-breeze hair ripple directly on intact 1080p plate (ZERO cutout seam, ZERO blue inpaint blob!)
+  // 2. Living aperiodic sea-breeze hair layer on idle desktop Hero (p = 0)
   if (uHairLive > 0.0) {
-    // Tightly bound to trailing sunlit hair strands [x: 0.618..0.728, y: 0.32..0.54], anchored to 0 at crown & left shoulder
-    float tipFlex = smoothstep(0.620, 0.692, uv.x)
-      * (1.0 - smoothstep(0.710, 0.738, uv.x))
-      * smoothstep(0.320, 0.365, uv.y)
-      * (1.0 - smoothstep(0.505, 0.545, uv.y));
-    if (tipFlex > 0.001) {
-      float t = uTime;
-      float gustRaw = 0.50 + 0.34 * sin(t * 0.48 + 0.85 * sin(t * 0.21))
-        + 0.16 * cos(t * 1.13 - 1.2 + 0.55 * sin(t * 0.63));
-      float gust = 0.38 + 0.88 * pow(clamp(gustRaw, 0.0, 1.0), 1.18);
-      float wavePhase = uv.x * 28.0 - t * 2.25 + uv.y * 12.0;
-      float wave1 = sin(wavePhase) + 0.45 * sin(1.73 * wavePhase - uv.y * 18.0 + 0.62 * t);
-      float turb = (fbm2(vec2(uv.x * 16.0 - t * 1.25, uv.y * 22.0 + 0.35 * sin(t * 0.55))) - 0.5) * 1.4;
-      vec2 windOff = vec2(
-        0.0024 * (0.45 * cos(wavePhase * 0.85) + 0.55 * turb),
-        0.0052 * (0.62 * wave1 + 0.52 * turb)
-      ) * tipFlex * gust * uHairLive;
-      vec3 warped = texture(uTexBg, uv - windOff).rgb;
-      // Preserve crisp sweater/shoulder/arm untouched while letting warm sunlit hair strands ripple organically
-      float lumaW = dot(warped, vec3(0.2126, 0.7152, 0.0722));
-      float isWarmStrand = smoothstep(0.015, 0.095, warped.r - warped.b)
-        * (1.0 - smoothstep(0.72, 0.86, lumaW));
-      float isHairNow = smoothstep(0.015, 0.095, c.r - c.b)
-        * (1.0 - smoothstep(0.72, 0.86, dot(c, vec3(0.2126, 0.7152, 0.0722))));
-      float hairWeight = max(isWarmStrand, isHairNow);
-      // Gentle sky-feather around hair wisps so strands glide freely over clouds with zero hard edge
-      float blend = tipFlex * clamp(hairWeight + 0.32, 0.0, 1.0);
-      float sheen = smoothstep(0.10, 0.70, wave1 * 0.5 + 0.5 + 0.25 * turb);
-      vec3 litHair = illuminate(warped, uSunColor * 0.08 * sheen * tipFlex * gust * isWarmStrand);
-      c = mix(c, litHair, blend);
+    float tipFlex = smoothstep(0.626, 0.690, uv.x);
+    float t = uTime;
+    float gustRaw = 0.50 + 0.34 * sin(t * 0.48 + 0.85 * sin(t * 0.21))
+      + 0.16 * cos(t * 1.13 - 1.2 + 0.55 * sin(t * 0.63));
+    float gust = 0.35 + 0.95 * pow(clamp(gustRaw, 0.0, 1.0), 1.20);
+    float wavePhase = uv.x * 26.0 - t * 2.35 + uv.y * 10.0;
+    float wave1 = sin(wavePhase) + 0.48 * sin(1.73 * wavePhase - uv.y * 18.0 + 0.65 * t);
+    float turb = (fbm2(vec2(uv.x * 18.0 - t * 1.35, uv.y * 24.0 + 0.4 * sin(t * 0.55))) - 0.5) * 1.8;
+    vec2 windOff = vec2(
+      0.0055 * (0.45 * cos(wavePhase * 0.85) + 0.55 * turb),
+      0.0135 * (0.62 * wave1 + 0.58 * turb)
+    ) * tipFlex * gust * uHairLive;
+    vec4 hairLayer = texture(uTexHair, uv - windOff);
+    if (hairLayer.a > 0.004) {
+      float sheen = smoothstep(0.05, 0.65, wave1 * 0.5 + 0.5 + 0.3 * turb);
+      vec3 litHair = illuminate(hairLayer.rgb, uSunColor * 0.11 * sheen * tipFlex * gust);
+      c = mix(c, litHair, hairLayer.a * uHairLive);
     }
   }
 
@@ -849,7 +836,10 @@ export default function TerraceGazeCanvas({
 
     const criticalDesktop = isMobilePortrait
       ? []
-      : [{ unit: 5, tex: texBg, src: withBasePath('/art/terrace-gaze/kf-01-terrace-bg.webp?v=13') }];
+      : [
+          { unit: 5, tex: texBg, src: withBasePath('/art/terrace-gaze/kf-01-terrace-bg.webp?v=11') },
+          { unit: 4, tex: texHair, src: withBasePath('/art/terrace-gaze/kf-01-hair-layer.webp?v=11') },
+        ];
 
     if (isMobilePortrait) {
       startFlowAtlas();
