@@ -151,7 +151,7 @@
   color: #fff9db;
 }
 
-.invitation p:last-child {
+.invitation p[data-line='sub'] {
   color: #fffef6;
   font-size: clamp(14px, 1.08vw, 18px);
   letter-spacing: 0.04em;
@@ -160,6 +160,18 @@
   text-shadow:
     0 2px 16px rgba(10, 62, 124, 0.52),
     0 1px 4px rgba(10, 62, 124, 0.42);
+}
+
+.invitation .desktop-note {
+  margin-top: 0.45rem;
+  color: rgba(255, 254, 247, 0.82);
+  font-size: clamp(11px, 0.82vw, 13px);
+  letter-spacing: 0.14em;
+  line-height: 1.6;
+  font-weight: 400;
+  text-shadow:
+    0 2px 12px rgba(10, 58, 122, 0.58),
+    0 1px 3px rgba(10, 58, 122, 0.45);
 }
 
 .scroll-cue {
@@ -220,14 +232,14 @@
   }
 
   .fallback-poster {
-    object-position: 59% 50%;
+    object-position: center;
   }
 
   .invitation {
     justify-self: center;
     text-align: center;
     margin-left: 0;
-    margin-bottom: 57dvh;
+    margin-bottom: 61dvh;
     padding-inline: 1.25rem;
   }
 
@@ -241,11 +253,16 @@
     font-size: clamp(12px, 3.3vw, 16px);
   }
 
-  .invitation p:last-child {
+  .invitation p[data-line='sub'] {
     font-size: clamp(13px, 3.4vw, 17px);
     margin: auto;
     max-width: 20em;
     text-wrap: balance;
+  }
+
+  .invitation .desktop-note {
+    margin: 0.35rem auto 0;
+    font-size: clamp(11px, 2.9vw, 13px);
   }
 
   .scroll-cue {

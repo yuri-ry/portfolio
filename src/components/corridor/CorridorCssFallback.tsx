@@ -20,9 +20,14 @@ export function CorridorCssFallback({ ready = false }: CorridorCssFallbackProps)
       aria-hidden="true"
     >
       <picture className="fallback-picture">
+        <source
+          media="(max-width: 767px), (orientation: portrait)"
+          srcSet={withBasePath('/art/terrace-gaze/kf-01-mobile-poster.webp?v=10')}
+          type="image/webp"
+        />
         <img
           alt=""
-          src={withBasePath('/art/terrace-gaze/kf-01-poster.webp?v=9')}
+          src={withBasePath('/art/terrace-gaze/kf-01-poster.webp?v=10')}
           className="fallback-poster"
           width={1280}
           height={720}

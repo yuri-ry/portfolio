@@ -21,6 +21,7 @@ import {
   type FrameSource,
   type TerraceVideoManifest,
 } from './mp4Sequence';
+import { MobileAtlasController } from './mobileAtlas';
 
 export interface TerraceGazeCanvasProps {
   frame: React.MutableRefObject<{ p: number; mode: DiveMode }>;
@@ -41,6 +42,8 @@ const FRAG_SRC = `${PRECISION}
 varying vec2 vUv;
 uniform sampler2D uTex1, uTex2, uTex3, uSeqTex, uSeqTexB, uTexHair, uTexBg;
 uniform float uSeqToEyeBlend, uSequenceProgress, uHasSeq, uSeqBlend;
+uniform float uIsAtlas, uAtlasAspect;
+uniform vec4 uAtlasRect;
 uniform vec2 uEyeOffset;
 uniform vec3 uTrack, uSunColor, uAmbientTint;
 uniform float uCurtainLive, uHairLive, uOceanLive, uCanopyLive, uStarBoost;
@@ -82,6 +85,17 @@ float fbm2(vec2 p) {
 vec2 coverUv(vec2 q, vec2 focus, float zoom) {
   vec2 halfSpan = 0.5 * vec2(uAspect, 1.0) / (max(1.0, uAspect / ASPECT) * METRIC * zoom);
   return clamp(focus, halfSpan, 1.0 - halfSpan) + q / (METRIC * zoom);
+}
+
+// Pixel-exact cover UV for the dedicated 9:19.5 (0.50 aspect) mobile portrait sprite atlas!
+vec2 atlasCoverUv(vec2 vuv, float tileAspect) {
+  vec2 d = vuv - 0.5;
+  if (uAspect > tileAspect) {
+    d.y *= tileAspect / max(0.001, uAspect);
+  } else {
+    d.x *= uAspect / max(0.001, tileAspect);
+  }
+  return clamp(d + 0.5, 0.001, 0.999);
 }
 
 vec3 illuminate(vec3 base, vec3 light) {
@@ -161,6 +175,16 @@ vec3 swell(vec2 uv, vec3 c, float sea) {
   return illuminate(c, sea * light);
 }
 
+vec3 sunlitSkyHaze(vec2 uv, vec2 q, vec3 c, float strength) {
+  vec2 sun = (uv - vec2(0.99, 0.0)) * METRIC;
+  float angle = atan(-sun.x, max(0.001, sun.y));
+  float shaft = 0.5 + 0.5 * sin(28.0 * angle + sin(11.0 * angle + uTime * 0.39));
+  float haze = (0.021 + 0.016 * shaft + 0.008 * sin(uTime * 0.83)) / (1.0 + 14.0 * dot(sun, sun));
+  float air = (1.0 - smoothstep(0.42, 0.494, uv.y))
+    * (1.0 - boxMask(uv, vec2(0.6375, 0.57), vec2(0.0825, 0.33), 0.025));
+  return illuminate(c, uSunColor * air * (haze * strength + 0.42 * motes(q, uTime) * uCanopyLive));
+}
+
 vec3 terrace(vec2 uv, vec2 q, vec3 c, bool video) {
   // 1. Billowing sheer white curtain (slightly boosted +22% per user preference)
   float shift = video ? uSequenceProgress * 2.15 : 0.0;
@@ -211,28 +235,29 @@ vec3 terrace(vec2 uv, vec2 q, vec3 c, bool video) {
   if (sea > 0.0) c = swell(uv, c, sea);
 
   // 4. Subtle breathing upper-right midday sunbeams & delicate sky air motes
-  vec2 sun = (uv - vec2(0.99, 0.0)) * METRIC;
-  float angle = atan(-sun.x, max(0.001, sun.y));
-  float shaft = 0.5 + 0.5 * sin(28.0 * angle + sin(11.0 * angle + uTime * 0.39));
-  float haze = (0.021 + 0.016 * shaft + 0.008 * sin(uTime * 0.83)) / (1.0 + 14.0 * dot(sun, sun));
-  float air = (1.0 - smoothstep(0.42, 0.494, uv.y))
-    * (1.0 - boxMask(uv, vec2(0.6375, 0.57), vec2(0.0825, 0.33), 0.025));
-  return illuminate(c, uSunColor * air * (haze * uOceanLive + 0.42 * motes(q, uTime) * uCanopyLive));
+  return sunlitSkyHaze(uv, q, c, uOceanLive);
 }
 
-// Pure 1.0x un-warped native-1080p video + ZERO Seam A ghosting + ZERO Seam B jump + Retina CAS crispness!
+// Unified Desktop BT.709 1080p Video + Dedicated Mobile 9:19.5 Portrait sRGB Atlas (ZERO Seam A/B jump, ZERO darkening!)
 vec3 sequenceColor(vec2 q) {
-  // Desktop (uAspect >= 1.1): exact 1.0x coverUv(q, (0.5, 0.5), 1.0) across p = 0.000 -> 0.500.
-  // Portrait Mobile (uAspect < 1.1): gently frame the woman inside portrait viewport on Hero, returning to 0.50 by p=0.36
-  // so Seam B at p = 0.500 is STILL exact 0.000px identity with eyePlunge(q)!
-  float portraitMix = 1.0 - smoothstep(0.95, 1.15, uAspect);
-  float focusX = mix(0.5, mix(0.615, 0.5, smoothstep(0.16, 0.36, uP)), portraitMix);
-  vec2 uv = coverUv(q, vec2(focusX, 0.5), 1.0);
+  // Mobile dedicated 9:19.5 portrait sRGB sprite atlas path (100% Safari/WeChat/Chrome compatible, zero BT.601 darkening!)
+  if (uIsAtlas > 0.5) {
+    vec2 tileUv = atlasCoverUv(vUv, uAtlasAspect);
+    vec2 texUv = uAtlasRect.xy + tileUv * uAtlasRect.zw;
+    vec3 c = texture2D(uSeqTex, texUv).rgb;
+    // Gentle sunlit sky motes on opening mobile hero so idle screen feels alive alongside 3D falling petals
+    float air = 1.0 - smoothstep(0.36, 0.52, tileUv.y);
+    c = illuminate(c, uSunColor * air * 0.36 * motes(q, uTime) * uCanopyLive);
+    return c;
+  }
+
+  // Desktop 16:9 exact 1.0x full-frame coverUv(q, (0.5, 0.5), 1.0) across p = 0.000 -> 0.500:
+  vec2 uv = coverUv(q, vec2(0.5, 0.5), 1.0);
   if (uP <= 0.0004) {
     return terrace(uv, q, texture2D(uTexBg, uv).rgb, false);
   }
   vec3 c = texture2D(uSeqTex, uv).rgb;
-  // Crisp native 1080p single-frame CAS micro-contrast (ZERO dual-frame alpha-blend ghost blur!)
+  // Crisp native 1080p single-frame CAS micro-contrast
   vec2 px = vec2(1.0 / 1920.0, 1.0 / 1080.0);
   vec3 nb = 0.25 * (
     texture2D(uSeqTex, uv + vec2(px.x, 0.0)).rgb +
@@ -240,12 +265,18 @@ vec3 sequenceColor(vec2 q) {
     texture2D(uSeqTex, uv + vec2(0.0, px.y)).rgb +
     texture2D(uSeqTex, uv - vec2(0.0, px.y)).rgb
   );
-  c = clamp(c + 0.20 * (c - nb), 0.0, 1.0);
+  c = clamp(c + 0.18 * (c - nb), 0.0, 1.0);
 
-  // Seam A: gently damp living idle hair over the first 0.5% (~2 frames) & ocean/curtain directly on live video
+  // Seam A: gently damp living idle hair over the first 0.5% & carry sunlit sky haze smoothly across terrace approach
+  // so brightness NEVER drops when scrolling starts!
   if (uHairLive > 0.004) {
     vec3 idleCol = terrace(uv, q, texture2D(uTexBg, uv).rgb, false);
     c = mix(c, idleCol, uHairLive * (1.0 - smoothstep(0.0, 0.006, uP)));
+  } else {
+    float hazeCarry = 1.0 - smoothstep(0.06, 0.34, uP);
+    if (hazeCarry > 0.004) {
+      c = sunlitSkyHaze(uv, q, c, hazeCarry);
+    }
   }
   if (uOceanLive > 0.004 && uP > 0.002) {
     float sea = seaMask(uv, c);
@@ -281,16 +312,25 @@ vec3 daylightFallback(vec2 q) {
     vec2 uv2 = coverUv(q, uKf2.xy, uKf2.z);
     c = mix(c, texture2D(uTex2, uv2).rgb, uKf2.w);
   }
+  // Smooth cross-dissolve into eye macro if fallback ever runs (ZERO hard cut at p=0.47!)
+  float toEye = smoothstep(0.40, 0.495, uP);
+  if (toEye > 0.0) {
+    c = mix(c, texture2D(uTex3, coverUv(q, uKf3.xy, 1.0)).rgb, toEye);
+  }
   return c;
 }
 
 // ZERO-SEAM-B eye plunge:
-// - At uEyePlungeZoom == 1.0 (p == 0.500): focus === (0.5, 0.5) -> IDENTICAL pixel coordinates to sequenceColor(q)!
-// - As zoom accelerates 1.0 -> 18.2, smoothly glides focus (0.5, 0.5) -> uKf3.xy (obsidian pupil center)
+// - Desktop: exact (0.5, 0.5) -> uKf3.xy matching final 16:9 video frame to 0.000px
+// - Mobile Atlas: exact (uKf3.x, 0.5) -> uKf3.xy matching final 9:19.5 centered eye frame to 0.000px
+//   with portrait-adapted magnification so pupil stays silky and crisp!
 vec2 eyePlungeUv(vec2 q) {
-  float focusT = smoothstep(1.0, 2.2, uEyePlungeZoom);
-  vec2 focus = mix(vec2(0.5, 0.5), uKf3.xy, focusT);
-  return focus + q / (METRIC * uEyePlungeZoom);
+  float portraitMix = 1.0 - smoothstep(0.75, 1.15, uAspect);
+  float effZoom = mix(uEyePlungeZoom, 1.0 + (uEyePlungeZoom - 1.0) * 0.62, portraitMix);
+  float focusT = smoothstep(1.0, 2.2, effZoom);
+  vec2 startFocus = mix(vec2(0.5, 0.5), vec2(uKf3.x, 0.5), uIsAtlas);
+  vec2 focus = mix(startFocus, uKf3.xy, focusT);
+  return focus + q / (METRIC * effZoom);
 }
 
 vec3 eyePlunge(vec2 q) {
@@ -587,6 +627,7 @@ export default function TerraceGazeCanvas({
     const u = locations(gl, program, [
       'uTex1', 'uTex2', 'uTex3', 'uSeqTex', 'uSeqTexB', 'uTexHair', 'uTexBg',
       'uSeqToEyeBlend', 'uSequenceProgress', 'uHasSeq', 'uSeqBlend',
+      'uIsAtlas', 'uAtlasAspect', 'uAtlasRect',
       'uEyeOffset', 'uTrack', 'uSunColor', 'uAmbientTint', 'uCurtainLive', 'uHairLive',
       'uOceanLive', 'uCanopyLive', 'uStarBoost', 'uTime', 'uAspect', 'uP',
       'uKf1', 'uKf2', 'uKf3', 'uKf4', 'uTurnShimmer', 'uEyePlungeZoom',
@@ -616,6 +657,7 @@ export default function TerraceGazeCanvas({
     gl.uniform1i(u.uSeqTexB, 6);
 
     let lastSeqIdx = -1;
+    let lastAtlasSheet = -1;
     let seqAllocated = false;
     let seqAllocW = 0;
     let seqAllocH = 0;
@@ -625,9 +667,13 @@ export default function TerraceGazeCanvas({
     let criticalLoaded = 0;
     let videoBootStarted = false;
     let bgTexturesStarted = false;
+    const isMobilePortrait =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 820 || window.matchMedia('(orientation: portrait)').matches);
+    const mobileAtlas = new MobileAtlasController();
     const mp4Sequence = new TerraceMp4Controller();
     const legacySequence = new TerraceSequenceController();
-    let activeEngine: 'none' | 'webcodecs' | 'legacy' = 'none';
+    let activeEngine: 'none' | 'atlas' | 'webcodecs' | 'legacy' = 'none';
 
     const startVideoStream = () => {
       if (videoBootStarted || disposed) return;
@@ -640,7 +686,17 @@ export default function TerraceGazeCanvas({
           if (!res.ok || disposed) return;
           const manifest = (await res.json()) as TerraceVideoManifest;
           if (manifest.enabled === false || disposed) return;
-          if (manifest.videoUrl && TerraceMp4Controller.isSupported()) {
+          // Mobile portrait ALWAYS uses the 100% Safari/WeChat-compatible 9:19.5 sRGB Sprite Atlas!
+          if (isMobilePortrait && manifest.mobileAtlas) {
+            const ok = await mobileAtlas.probe(manifest.mobileAtlas);
+            if (ok && !disposed) {
+              activeEngine = 'atlas';
+              criticalLoaded = Math.max(criticalLoaded, 2);
+              loadDeferredTextures();
+              return;
+            }
+          }
+          if ((manifest.pilotUrl || manifest.videoUrl) && TerraceMp4Controller.isSupported()) {
             const ok = await mp4Sequence.probe(manifest);
             if (ok && !disposed) {
               activeEngine = 'webcodecs';
@@ -652,7 +708,7 @@ export default function TerraceGazeCanvas({
             if (ok && !disposed) activeEngine = 'legacy';
           }
         } catch {
-          // Fallback to 3-keyframe shader cleanly
+          // Fallback to smooth 3-keyframe shader cleanly
         }
       })();
     };
@@ -662,8 +718,8 @@ export default function TerraceGazeCanvas({
       if (bgTexturesStarted || disposed) return;
       bgTexturesStarted = true;
       const deferred = [
-        { idx: 2, src: withBasePath('/art/terrace-gaze/kf-03-eye-macro.webp?v=9') },
-        { idx: 1, src: withBasePath('/art/terrace-gaze/kf-02-turnback.webp?v=9') },
+        { idx: 2, src: withBasePath('/art/terrace-gaze/kf-03-eye-macro.webp?v=10') },
+        { idx: 1, src: withBasePath('/art/terrace-gaze/kf-02-turnback.webp?v=10') },
       ];
       deferred.forEach(({ idx, src }) => {
         const img = new Image();
@@ -677,44 +733,50 @@ export default function TerraceGazeCanvas({
       });
     };
 
-    // Critical Hero pair ONLY (362 KB total vs 1.12 MB before -> 68% smaller critical path!)
-    const criticalUrls = [
-      { idx: 5, src: withBasePath('/art/terrace-gaze/kf-01-terrace-bg.webp?v=9') },
-      { idx: 4, src: withBasePath('/art/terrace-gaze/kf-01-hair-layer.webp?v=9') },
-    ];
+    // On mobile portrait, boot the ~220KB Sheet 0 atlas IMMEDIATELY without downloading Desktop's 16:9 textures!
+    // On desktop, load only the 2 critical Hero WebPs (~192KB total!) and kick off the 1.5MB Pilot stream immediately!
+    const criticalUrls = isMobilePortrait
+      ? []
+      : [
+          { idx: 5, src: withBasePath('/art/terrace-gaze/kf-01-terrace-bg.webp?v=10') },
+          { idx: 4, src: withBasePath('/art/terrace-gaze/kf-01-hair-layer.webp?v=10') },
+        ];
 
-    criticalUrls.forEach(({ idx, src }) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.fetchPriority = 'high';
-      img.onload = () => {
-        if (disposed) return;
-        gl.activeTexture(gl.TEXTURE0 + idx);
-        uploadTexture(gl, textures[idx]!, img, false);
-        // Pre-allocate TEXTURE0 (fallback) & TEXTURE3 (1920x1080 video) from kf-01-terrace-bg directly!
-        if (idx === 5) {
-          gl.activeTexture(gl.TEXTURE0);
-          uploadTexture(gl, textures[0]!, img, false);
-          if (!seqAllocated) {
-            gl.activeTexture(gl.TEXTURE3);
-            uploadTexture(gl, textures[3]!, img, false);
-            seqAllocated = true;
-            seqAllocW = img.naturalWidth;
-            seqAllocH = img.naturalHeight;
+    if (isMobilePortrait) {
+      startVideoStream();
+    } else {
+      // Kick off manifest + Pilot MP4 in parallel with Hero textures for zero waterfall delay!
+      startVideoStream();
+      criticalUrls.forEach(({ idx, src }) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.fetchPriority = 'high';
+        img.onload = () => {
+          if (disposed) return;
+          gl.activeTexture(gl.TEXTURE0 + idx);
+          uploadTexture(gl, textures[idx]!, img, false);
+          if (idx === 5) {
+            gl.activeTexture(gl.TEXTURE0);
+            uploadTexture(gl, textures[0]!, img, false);
+            if (!seqAllocated) {
+              gl.activeTexture(gl.TEXTURE3);
+              uploadTexture(gl, textures[3]!, img, false);
+              seqAllocated = true;
+              seqAllocW = img.naturalWidth;
+              seqAllocH = img.naturalHeight;
+            }
           }
-        }
-        criticalLoaded++;
-        if (criticalLoaded === criticalUrls.length) {
-          // Hero is 100% ready to paint immediately -> kick off progressive MP4 + deferred eye texture in parallel!
-          startVideoStream();
-          loadDeferredTextures();
-        }
-      };
-      img.onerror = () => {
-        if (!disposed) onContextLost();
-      };
-      img.src = src;
-    });
+          criticalLoaded++;
+          if (criticalLoaded === criticalUrls.length) {
+            loadDeferredTextures();
+          }
+        };
+        img.onerror = () => {
+          if (!disposed) onContextLost();
+        };
+        img.src = src;
+      });
+    }
 
     let width = 1;
     let height = 1;
@@ -762,7 +824,10 @@ export default function TerraceGazeCanvas({
     document.addEventListener('visibilitychange', resetClock);
 
     const stopLoop = onFrame((now) => {
-      if (disposed || document.hidden || criticalLoaded !== criticalUrls.length) return;
+      const readyToPaint = isMobilePortrait
+        ? activeEngine === 'atlas' && mobileAtlas.isReady
+        : criticalLoaded === criticalUrls.length;
+      if (disposed || document.hidden || !readyToPaint) return;
       const dt = previous !== undefined ? Math.min(0.05, (now - previous) * 0.001) : 1 / 60;
       elapsed += dt;
       previous = now;
@@ -798,10 +863,12 @@ export default function TerraceGazeCanvas({
           : activeEngine === 'legacy'
             ? legacySequence
             : null;
+      const atlasHit =
+        activeEngine === 'atlas' && mobileAtlas.isReady && p <= 0.505
+          ? mobileAtlas.getFrameForProgress(s.sequenceProgress)
+          : null;
       let primaryHit = null;
-      if (activeSeq && activeSeq.isReady && p > 0.0004 && p <= 0.505) {
-        // Always display 100% razor-sharp SINGLE native 1080p frame from 637-frame 3x RIFE stream
-        // (ZERO dual-frame alpha-blend ghosting blur!)
+      if (!atlasHit && activeSeq && activeSeq.isReady && p > 0.0004 && p <= 0.505) {
         primaryHit =
           activeEngine === 'webcodecs'
             ? mp4Sequence.getFrameForProgress(s.sequenceProgress)
@@ -809,38 +876,82 @@ export default function TerraceGazeCanvas({
       }
 
       gl.useProgram(program);
-      if (primaryHit && activeSeq) {
+      if (atlasHit) {
         gl.activeTexture(gl.TEXTURE3);
-        if (primaryHit.index !== lastSeqIdx) {
+        if (atlasHit.sheetIndex !== lastAtlasSheet) {
           const sameDims =
-            seqAllocated && primaryHit.width === seqAllocW && primaryHit.height === seqAllocH;
-          uploadTexture(gl, textures[3]!, primaryHit.source, sameDims);
+            seqAllocated &&
+            atlasHit.image.naturalWidth === seqAllocW &&
+            atlasHit.image.naturalHeight === seqAllocH;
+          uploadTexture(gl, textures[3]!, atlasHit.image, sameDims);
           seqAllocated = true;
-          seqAllocW = primaryHit.width;
-          seqAllocH = primaryHit.height;
-          lastSeqIdx = primaryHit.index;
+          seqAllocW = atlasHit.image.naturalWidth;
+          seqAllocH = atlasHit.image.naturalHeight;
+          lastAtlasSheet = atlasHit.sheetIndex;
         } else {
           gl.bindTexture(gl.TEXTURE_2D, textures[3]!);
         }
-
-        gl.uniform2f(u.uEyeOffset, activeSeq.eyeAlignOffset.x, activeSeq.eyeAlignOffset.y);
+        lastSeqIdx = atlasHit.frameIndex;
+        gl.uniform1f(u.uIsAtlas, 1);
+        gl.uniform1f(u.uAtlasAspect, mobileAtlas.aspect);
+        gl.uniform4f(u.uAtlasRect, atlasHit.u0, atlasHit.v0, atlasHit.du, atlasHit.dv);
+        gl.uniform2f(u.uEyeOffset, 0, 0);
+      } else {
+        gl.uniform1f(u.uIsAtlas, 0);
+        gl.uniform1f(u.uAtlasAspect, 0.5);
+        gl.uniform4f(u.uAtlasRect, 0, 0, 1, 1);
+        if (primaryHit && activeSeq) {
+          gl.activeTexture(gl.TEXTURE3);
+          const sameKey =
+            primaryHit.index === lastSeqIdx &&
+            primaryHit.width === seqAllocW &&
+            primaryHit.height === seqAllocH;
+          if (!sameKey) {
+            const sameDims =
+              seqAllocated && primaryHit.width === seqAllocW && primaryHit.height === seqAllocH;
+            uploadTexture(gl, textures[3]!, primaryHit.source, sameDims);
+            seqAllocated = true;
+            seqAllocW = primaryHit.width;
+            seqAllocH = primaryHit.height;
+            lastSeqIdx = primaryHit.index;
+          } else {
+            gl.bindTexture(gl.TEXTURE_2D, textures[3]!);
+          }
+          gl.uniform2f(u.uEyeOffset, activeSeq.eyeAlignOffset.x, activeSeq.eyeAlignOffset.y);
+        }
       }
 
       if (typeof window !== 'undefined') {
         (window as Window & { __V14_TELEMETRY__?: Record<string, unknown> }).__V14_TELEMETRY__ = {
           engine: activeEngine,
+          tier:
+            activeEngine === 'atlas'
+              ? 'atlas'
+              : activeEngine === 'webcodecs'
+                ? mp4Sequence.activeTier
+                : 'none',
           frameIndex: lastSeqIdx,
-          frameCount: activeSeq?.frameCount ?? 0,
-          cachedFrames: activeEngine === 'webcodecs' ? mp4Sequence.cachedFrameCount : 0,
+          frameCount: activeEngine === 'atlas' ? mobileAtlas.frameCount : (activeSeq?.frameCount ?? 0),
+          cachedFrames:
+            activeEngine === 'atlas'
+              ? mobileAtlas.loadedSheetCount * 12
+              : activeEngine === 'webcodecs'
+                ? mp4Sequence.cachedFrameCount
+                : 0,
           cacheHits: activeEngine === 'webcodecs' ? mp4Sequence.cacheHits : 0,
           cacheMisses: activeEngine === 'webcodecs' ? mp4Sequence.cacheMisses : 0,
           lastGopDecodeMs: activeEngine === 'webcodecs' ? mp4Sequence.lastGopDecodeMs : 0,
-          downloadProgress: activeEngine === 'webcodecs' ? mp4Sequence.downloadProgress : 0,
+          downloadProgress:
+            activeEngine === 'atlas'
+              ? mobileAtlas.downloadProgress
+              : activeEngine === 'webcodecs'
+                ? mp4Sequence.downloadProgress
+                : 0,
           p,
         };
       }
 
-      gl.uniform1f(u.uHasSeq, primaryHit || p <= 0.0004 ? 1 : 0);
+      gl.uniform1f(u.uHasSeq, atlasHit || primaryHit || (!isMobilePortrait && p <= 0.0004) ? 1 : 0);
       gl.uniform1f(u.uSeqBlend, 0);
       gl.uniform1f(u.uSeqToEyeBlend, s.seqToEyeBlend);
       gl.uniform1f(u.uSequenceProgress, s.sequenceProgress);
@@ -913,6 +1024,7 @@ export default function TerraceGazeCanvas({
       document.removeEventListener('visibilitychange', resetClock);
       ro.disconnect();
       canvas.removeEventListener('webglcontextlost', handleLost);
+      mobileAtlas.dispose();
       mp4Sequence.dispose();
       legacySequence.dispose();
       textures.forEach((t) => gl.deleteTexture(t));

@@ -68,12 +68,19 @@ void main() {
   vec2 screen;
   vLocal = aPos;
   if (uMode < 0.5) {
-    // LOCKED UNTOUCHED: True 3D camera-space falling petals & tiny green leaves
+    // True 3D camera-space falling pink bougainvillea petals & tiny sunlit green leaves:
+    // - Desktop (uAspect >= 1.2): 100% LOCKED UNTOUCHED world emitter coordinates!
+    // - Portrait Mobile (uAspect < 1.0): adaptively gathers emitter into the lush top-left
+    //   bougainvillea branch so petals gracefully drift across the mobile blue sky (never flung off-screen!)
     float age = fract(aOrigin.w + uTime * (0.052 + 0.032 * seed));
     float breeze = phi + uTime * 0.83;
+    float portraitMix = 1.0 - smoothstep(0.65, 1.20, uAspect);
     vec3 world = aOrigin.xyz;
-    world.x += 0.26 * age + 0.026 * sin(breeze) + 0.015 * sin(2.3 * breeze);
-    world.y -= 0.62 * age + 0.014 * cos(breeze * 1.6);
+    // On portrait mobile, gather X into screen-left bougainvillea branch [-0.46 .. -0.02] & raise Y slightly
+    world.x = mix(world.x, world.x * 0.34 + 0.06, portraitMix);
+    world.y = mix(world.y, world.y + 0.06, portraitMix);
+    world.x += mix(0.26, 0.19, portraitMix) * age + 0.024 * sin(breeze) + 0.013 * sin(2.3 * breeze);
+    world.y -= mix(0.62, 0.58, portraitMix) * age + 0.014 * cos(breeze * 1.6);
     float dz = world.z - uCameraTravelZ;
     float leaf = (aId == 2.0 || aId == 7.0) ? 1.0 : 0.0;
     float fade = smoothstep(0.0, 0.11, age) * (1.0 - smoothstep(0.83, 1.0, age));
@@ -82,7 +89,8 @@ void main() {
     float roll = phi + uTime * (0.42 + seed * 0.54) + 0.53 * sin(breeze);
     vec3 corner = vec3(aPos.x, aPos.y * cos(pitch), aPos.y * sin(pitch));
     corner.xy = spin(roll) * corner.xy;
-    corner *= (0.025 + 0.013 * seed) * mix(1.0, 0.78, leaf) * (1.0 + blur);
+    // Slightly scale down world corner radius on portrait so petals stay delicate & crisp after screen.x /= uAspect
+    corner *= (0.025 + 0.013 * seed) * mix(1.0, 0.78, leaf) * (1.0 + blur) * mix(1.0, 0.74, portraitMix);
     float tanHalfFov = 0.54;
     screen = (world.xy + corner.xy) / (max(0.22, dz + corner.z) * tanHalfFov);
     vStyle = vec4(leaf, blur, 0.5 + 0.5 * cos(pitch + roll),

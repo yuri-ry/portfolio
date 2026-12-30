@@ -1,15 +1,30 @@
 {
-  "version": 9,
+  "version": 10,
   "enabled": true,
   "fps": 64,
   "gop": 6,
   "frameCount": 637,
   "width": 1920,
   "height": 1080,
-  "videoUrl": "/media/terrace-gaze/terrace-1080p-v9.mp4",
-  "mobileVideoUrl": "/media/terrace-gaze/terrace-540p-v9.mp4",
-  "mobileWidth": 960,
-  "mobileHeight": 540,
+  "pilotUrl": "/media/terrace-gaze/terrace-pilot-v10.mp4",
+  "pilotGop": 4,
+  "videoUrl": "/media/terrace-gaze/terrace-1080p-v10.mp4",
+  "mobileAtlas": {
+    "version": 10,
+    "cols": 4,
+    "rows": 3,
+    "frameCount": 72,
+    "width": 450,
+    "height": 900,
+    "sheets": [
+      "/media/terrace-gaze/mobile-atlas/sheet-0.webp",
+      "/media/terrace-gaze/mobile-atlas/sheet-1.webp",
+      "/media/terrace-gaze/mobile-atlas/sheet-2.webp",
+      "/media/terrace-gaze/mobile-atlas/sheet-3.webp",
+      "/media/terrace-gaze/mobile-atlas/sheet-4.webp",
+      "/media/terrace-gaze/mobile-atlas/sheet-5.webp"
+    ]
+  },
   "handoffP": 0.5,
   "eyeAlignOffset": {
     "x": 0,

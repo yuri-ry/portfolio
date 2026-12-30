@@ -144,28 +144,8 @@ export function CorridorStage() {
         void loadCanvas();
         return;
       }
-      if (canvasDeferTimer !== undefined) return;
-      // Wait for the single Keyframe-0 hero poster to finish downloading before fetching the
-      // 3D WebGL chunk, preventing bandwidth contention on slow links (capped at 900ms).
-      const posterImg = stage.querySelector<HTMLImageElement>('img.fallback-poster');
-      if (!posterImg || posterImg.complete) {
-        void loadCanvas();
-        return;
-      }
-      const onHeroSettled = () => {
-        clearHeroDefer();
-        void loadCanvas();
-      };
-      posterImg.addEventListener('load', onHeroSettled, { once: true });
-      posterImg.addEventListener('error', onHeroSettled, { once: true });
-      heroImgCleanups.push(() => {
-        posterImg.removeEventListener('load', onHeroSettled);
-        posterImg.removeEventListener('error', onHeroSettled);
-      });
-      canvasDeferTimer = window.setTimeout(() => {
-        clearHeroDefer();
-        void loadCanvas();
-      }, 250);
+      // Load WebGL canvas chunk in parallel with hero poster (eliminates serial waterfall!)
+      void loadCanvas();
     };
 
     function applyTypography(p: number) {
@@ -368,6 +348,11 @@ export function CorridorStage() {
             <span data-line="bottom">{copy.headlineBottom}</span>
           </h1>
           {copy.subline ? <p data-line="sub">{copy.subline}</p> : null}
+          {copy.desktopNote ? (
+            <p data-line="note" className="desktop-note">
+              {copy.desktopNote}
+            </p>
+          ) : null}
         </div>
 
         <div className="scroll-cue">{copy.scrollHint}</div>

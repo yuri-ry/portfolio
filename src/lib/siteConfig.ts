@@ -11,7 +11,8 @@ export const siteConfig = {
     headlineTop: '等你许久了',
     headlineBottom: '往前看',
     subline: 'GEO 增长 · AI 工程 · 创意作品集',
-    scrollHint: '向下前进',
+    desktopNote: '电脑端观看效果最佳',
+    scrollHint: '下滑前进',
   },
   gallery: {
     heading: '你来了，试着戳破泡泡',
