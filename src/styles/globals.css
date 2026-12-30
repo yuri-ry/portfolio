@@ -2,6 +2,11 @@
 @import "./tokens.css";
 
 @layer base {
+  :root,
+  html {
+    color-scheme: only light;
+  }
+
   html {
     background-color: var(--yuzu-ink-deep);
     color: var(--yuzu-paper-text);
