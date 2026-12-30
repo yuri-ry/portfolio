@@ -745,8 +745,8 @@ export default function TerraceGazeCanvas({
     if (isMobilePortrait) {
       startVideoStream();
     } else {
-      // Kick off manifest + Pilot MP4 in parallel with Hero textures for zero waterfall delay!
-      startVideoStream();
+      // Load the 2 lightweight Hero textures (~260KB) FIRST without TCP contention,
+      // then immediately start streaming the ~1.4MB Pilot + background 1080p Master!
       criticalUrls.forEach(({ idx, src }) => {
         const img = new Image();
         img.decoding = 'async';
@@ -768,6 +768,7 @@ export default function TerraceGazeCanvas({
           }
           criticalLoaded++;
           if (criticalLoaded === criticalUrls.length) {
+            startVideoStream();
             loadDeferredTextures();
           }
         };

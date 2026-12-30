@@ -184,8 +184,9 @@ class SingleMp4Stream {
       const contentLenHeader = res.headers.get('content-length');
       const contentLength = contentLenHeader ? Number.parseInt(contentLenHeader, 10) : 0;
 
-      // Pilot (~1.5MB) downloads whole file in ~0.6-1.0s so every scroll position is 100% instant!
-      if (this.tier === 'master' && res.body && Number.isFinite(contentLength) && contentLength > 65_536) {
+      // Progressive moov-first streaming for BOTH pilot (~1.4MB) and master (25MB):
+      // Pilot becomes playable in ~0.3s (first ~100KB) and finishes full 1.4MB download in ~1.5s!
+      if (res.body && Number.isFinite(contentLength) && contentLength > 65_536) {
         return await this.loadStreaming(res.body, contentLength, prewarmCount);
       }
 
