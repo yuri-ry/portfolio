@@ -195,73 +195,6 @@
   background: linear-gradient(rgba(255, 254, 247, 0.9), transparent);
 }
 
-/* Subtle bottom-right Morning / Noon / Night floating liquid-glass pill (auto local time + manual preview) */
-.time-theme-pill {
-  position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 42;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 9999px;
-  background: rgba(10, 34, 62, 0.34);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(14px) saturate(1.3);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  box-shadow: 0 6px 20px rgba(4, 22, 46, 0.22);
-  pointer-events: auto;
-}
-
-.time-theme-btn {
-  min-width: 30px;
-  height: 28px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 9999px;
-  background: transparent;
-  color: rgba(255, 254, 247, 0.76);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition:
-    background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    color 0.28s ease,
-    transform 0.16s ease;
-}
-
-.time-theme-btn:hover {
-  color: #fffef7;
-}
-
-.time-theme-btn:active {
-  transform: scale(0.94);
-}
-
-.time-theme-btn.is-active {
-  background: rgba(255, 254, 247, 0.92);
-  color: #0e3358;
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(4, 22, 46, 0.18);
-}
-
-.time-theme-pill[data-theme='night'] {
-  background: rgba(8, 18, 42, 0.52);
-  border-color: rgba(164, 206, 255, 0.28);
-}
-
-.time-theme-pill[data-theme='night'] .time-theme-btn.is-active {
-  background: rgba(214, 234, 255, 0.92);
-  color: #0a1b3d;
-}
-
-.time-theme-pill[data-theme='morning'] .time-theme-btn.is-active {
-  background: rgba(255, 244, 224, 0.95);
-  color: #5b3316;
-}
-
 /* Keep #gallery itself at hostTop + runLength for native and Lenis jumps.
    Only the inner runway starts earlier, at the timeline's 78% breakpoint. */
 .gallery-section {
@@ -333,19 +266,6 @@
   }
 
   .scroll-cue {
-    font-size: 11px;
-  }
-
-  .time-theme-pill {
-    right: 0.85rem;
-    bottom: 0.85rem;
-    padding: 2px;
-  }
-
-  .time-theme-btn {
-    min-width: 28px;
-    height: 26px;
-    padding: 0 8px;
     font-size: 11px;
   }
 }

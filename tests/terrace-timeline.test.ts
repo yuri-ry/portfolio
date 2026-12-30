@@ -4,7 +4,6 @@ import {
   TERRACE_ATMOSPHERES,
   TERRACE_KEYFRAME_POINTS,
   remapSequenceTime,
-  resolveTerraceTimeTheme,
   sampleTerraceTimeline,
 } from '@/components/corridor/terraceTimeline';
 
@@ -132,16 +131,9 @@ describe('V14 Terrace Gaze storyboard timeline', () => {
     }
   });
 
-  it('exposes future-ready morning/noon/night atmosphere profiles and resolves local time cleanly', () => {
+  it('exposes future-ready morning/noon/night atmosphere profiles', () => {
     expect(TERRACE_ATMOSPHERES.noon.starBoost).toBe(1);
     expect(TERRACE_ATMOSPHERES.night.windowGlow).toBeGreaterThan(0.5);
     expect(TERRACE_ATMOSPHERES.morning.sunRgb.length).toBe(3);
-
-    expect(resolveTerraceTimeTheme(new Date(2026, 5, 1, 7, 30))).toBe('morning');
-    expect(resolveTerraceTimeTheme(new Date(2026, 5, 1, 14, 0))).toBe('noon');
-    expect(resolveTerraceTimeTheme(new Date(2026, 5, 1, 21, 15))).toBe('night');
-    expect(resolveTerraceTimeTheme(new Date(2026, 5, 1, 3, 45))).toBe('night');
-    expect(resolveTerraceTimeTheme(new Date(2026, 5, 1, 14, 0), 'night')).toBe('night');
-    expect(resolveTerraceTimeTheme(new Date(2026, 5, 1, 14, 0), 'morning')).toBe('morning');
   });
 });

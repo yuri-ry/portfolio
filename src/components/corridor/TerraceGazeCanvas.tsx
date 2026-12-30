@@ -4,12 +4,7 @@ import { useEffect, useRef } from 'react';
 import { onFrame } from '@/components/shell/frameLoop';
 import { withBasePath } from '@/lib/basePath';
 import type { DiveMode } from './types';
-import {
-  TERRACE_ANCHORS,
-  TERRACE_ATMOSPHERES,
-  sampleTerraceTimeline,
-  type TerraceTimeTheme,
-} from './terraceTimeline';
+import { TERRACE_ANCHORS, TERRACE_ATMOSPHERES, sampleTerraceTimeline } from './terraceTimeline';
 import { smooth } from './timeline';
 import {
   BUBBLE_VERTICES,
@@ -27,7 +22,6 @@ import {
 
 export interface TerraceGazeCanvasProps {
   frame: React.MutableRefObject<{ p: number; mode: DiveMode }>;
-  timeTheme: TerraceTimeTheme;
   onReady: () => void;
   onContextLost: () => void;
 }
@@ -64,7 +58,7 @@ uniform float uIsMobileAtlas, uTileAspect;
 uniform float uFrameFloat, uFrameCount, uUseFlow;
 uniform vec2 uSheetGrid, uFlowGrid;
 
-uniform vec3 uSunColor, uAmbientTint, uThemeWeights;
+uniform vec3 uSunColor, uAmbientTint;
 uniform float uCurtainLive, uHairLive, uOceanLive, uCanopyLive, uStarBoost;
 uniform float uTime, uAspect, uP;
 uniform vec4 uKf1, uKf2, uKf3, uKf4;
@@ -482,227 +476,11 @@ float shafts(vec2 uv) {
     * exp(-2.2 * uv.y - 0.85 * a * a);
 }
 
-// Multi-layer crisp circular twinkling procedural starfield in clean night sky (aspect-corrected for Desktop & Mobile!)
-float nightStarfield(vec2 uv, float t) {
-  float stars = 0.0;
-  float aspect = uIsMobileAtlas > 0.5 ? uTileAspect : ASPECT;
-  vec2 pBase = vec2(uv.x * aspect, uv.y);
-  for (int layer = 0; layer < 2; ++layer) {
-    float fl = float(layer);
-    float density = layer == 0 ? 52.0 : 96.0;
-    vec2 p = pBase * density + vec2(fl * 17.3, fl * 9.1);
-    vec2 id = floor(p);
-    float rnd = hash21(id + fl * 31.7);
-    if (rnd > (layer == 0 ? 0.935 : 0.958)) {
-      vec2 jitter = vec2(hash21(id + 3.1), hash21(id + 7.7)) - 0.5;
-      vec2 d = fract(p) - 0.5 - jitter * 0.62;
-      float r = length(d);
-      float size = (layer == 0 ? 0.068 : 0.048) + 0.055 * hash21(id + 13.3);
-      float core = exp(-(r * r) / (size * size));
-      float twinkle = 0.58 + 0.42 * sin(t * (1.35 + 2.4 * rnd) + rnd * 62.83);
-      stars += core * twinkle * (layer == 0 ? 1.12 : 0.72);
-    }
-  }
-  return min(stars, 1.35);
-}
-
-// Filmic GPU Morning (Sunrise Gold-Rose) & Night (Moonlight Stars + Warm Architectural Lights)
-// Noon (uThemeWeights == (0,1,0)) executes an exact identity fast-path -> 0.00% pixel change!
-vec3 applyTimeAtmosphere(vec3 c, vec2 q) {
-  float mW = uThemeWeights.x;
-  float nW = uThemeWeights.z;
-  if (mW < 0.001 && nW < 0.001) return c;
-
-  vec2 uv = uIsMobileAtlas > 0.5 ? atlasCoverUv(vUv, uTileAspect) : coverUv(q, vec2(0.5, 0.5), 1.0);
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float hi = max(c.r, max(c.g, c.b));
-  float lo = min(c.r, min(c.g, c.b));
-  float sat = (hi - lo) / max(hi, 0.001);
-
-  float closeFace = smoothstep(0.46, 0.86, uSequenceProgress);
-  float terraceFade = 1.0 - smoothstep(0.02, 0.30, uSequenceProgress);
-  float upperSkyBand = 1.0 - smoothstep(0.45, 0.53, uv.y);
-  float skyBlue = smoothstep(0.04, 0.20, c.b - c.r)
-    * smoothstep(-0.02, 0.12, c.b - c.g)
-    * upperSkyBand;
-  float cloudMask = smoothstep(0.50, 0.80, luma)
-    * (1.0 - smoothstep(0.16, 0.36, sat))
-    * upperSkyBand;
-  float skinLike = smoothstep(0.03, 0.15, c.r - c.b)
-    * smoothstep(0.26, 0.70, luma)
-    * (1.0 - smoothstep(0.24, 0.48, c.r - c.g));
-
-  vec3 res = c;
-
-  // 1. MORNING (晨曦金粉日出): unmistakable warm golden-apricot sunrise sky, rose-gold horizon, warm peach clouds & sunlit sea
-  if (mW > 0.001) {
-    float landscapeAmt = 1.0 - 0.78 * closeFace;
-    // Golden sunrise white-balance shift across full scene (skin-protected on close-up)
-    vec3 mc = vec3(
-      min(1.0, pow(max(c.r, 0.0001), 0.90) * 1.08 + 0.024),
-      min(1.0, pow(max(c.g, 0.0001), 0.96) * 1.01 + 0.012),
-      pow(max(c.b, 0.0001), 1.08) * 0.86
-    );
-    mc = mix(mc, c * vec3(1.05, 1.01, 0.95), closeFace * 0.62);
-
-    // Replace vivid cobalt noon sky with dreamy Mediterranean sunrise gradient:
-    // soft periwinkle zenith -> warm lavender-rose mid sky -> luminous peach-apricot horizon!
-    vec3 dawnZenith = vec3(0.28, 0.50, 0.80);
-    vec3 dawnMid = vec3(0.76, 0.60, 0.66);
-    vec3 dawnHorizon = vec3(1.0, 0.78, 0.56);
-    vec3 dawnSky = mix(dawnZenith, dawnMid, smoothstep(0.04, 0.30, uv.y));
-    dawnSky = mix(dawnSky, dawnHorizon, smoothstep(0.26, 0.49, uv.y));
-    mc = mix(mc, dawnSky, skyBlue * 0.64 * landscapeAmt);
-
-    // Warm rose-gold & apricot sunlight kissing cloud rims and sunrise upper-right sky
-    vec2 sunPos = uIsMobileAtlas > 0.5 ? vec2(0.92, 0.22) : vec2(0.92, 0.14);
-    vec2 sd = (uv - sunPos) * vec2(uIsMobileAtlas > 0.5 ? 0.58 : 1.25, 1.0);
-    float sunBloom = exp(-1.9 * dot(sd, sd));
-    float horizonBand = smoothstep(0.18, 0.49, uv.y) * (1.0 - smoothstep(0.49, 0.59, uv.y));
-    mc = illuminate(mc, vec3(1.0, 0.62, 0.38) * horizonBand * (0.34 * skyBlue + 0.28 * cloudMask) * landscapeAmt);
-    mc = illuminate(mc, vec3(1.0, 0.82, 0.52) * sunBloom * (0.32 + 0.22 * cloudMask) * landscapeAmt);
-
-    // Subtle warm golden morning reflection across the sea & wet stone tiles
-    float lowerHalf = smoothstep(0.48, 0.64, uv.y);
-    float glitter = smoothstep(0.60, 0.94, luma) * lowerHalf;
-    mc = illuminate(mc, vec3(1.0, 0.76, 0.46) * glitter * 0.26 * landscapeAmt);
-    res = mix(res, clamp(mc, 0.0, 1.0), mW);
-  }
-
-  // 2. NIGHT (星月露台 + 室内/远岛暖灯): Hollywood Day-for-Night relighting + camera-tracked lights + moonlit deep sea
-  if (nW > 0.001) {
-    float protectSkin = max(closeFace * 0.78, skinLike * 0.56);
-    vec3 coolNight = vec3(
-      pow(max(c.r, 0.0001), 1.38) * 0.42,
-      pow(max(c.g, 0.0001), 1.26) * 0.54,
-      pow(max(c.b, 0.0001), 1.08) * 0.78
-    );
-    // Warm-balanced moonlit skin & eye protection (keeps turnback face & close-up luminous and never cyan/muddy!)
-    vec3 warmSkinNight = vec3(
-      pow(max(c.r, 0.0001), 1.04) * 0.84,
-      pow(max(c.g, 0.0001), 1.06) * 0.82,
-      pow(max(c.b, 0.0001), 1.05) * 0.88
-    );
-    vec3 nc = mix(coolNight, warmSkinNight, protectSkin);
-
-    // Deepen bright daytime turquoise/cyan sea (uv.y > 0.48) into rich moonlit Mediterranean midnight blue
-    // while keeping moonlit specular glints shimmering across the surface!
-    float lowerBand = smoothstep(0.47, 0.54, uv.y) * (1.0 - closeFace);
-    float turqSea = lowerBand * smoothstep(0.03, 0.16, c.b - c.r) * smoothstep(0.18, 0.42, c.g);
-    vec3 moonSea = vec3(
-      nc.r * 0.52,
-      nc.g * 0.56,
-      nc.b * 0.74
-    );
-    nc = mix(nc, moonSea, turqSea * 0.82);
-
-    // Deep velvety Mediterranean midnight sky on BOTH Desktop and Mobile
-    vec3 skyNightCol = mix(vec3(0.018, 0.048, 0.145), vec3(0.052, 0.118, 0.265), smoothstep(0.0, 0.49, uv.y));
-    float skyStrength = uIsMobileAtlas > 0.5 ? 0.92 : 0.88;
-    nc = mix(nc, skyNightCol, skyBlue * (1.0 - 0.72 * closeFace) * skyStrength);
-
-    // Silvery moonlit night clouds (deeper night contrast, never hazy daytime white)
-    vec3 cloudNightCol = mix(vec3(0.07, 0.13, 0.26), vec3(0.32, 0.44, 0.64), smoothstep(0.55, 0.96, luma));
-    nc = mix(nc, cloudNightCol, cloudMask * (1.0 - 0.78 * closeFace) * 0.80);
-
-    // Crisp silver moonlit specular path on sea ripples & hair rim
-    float moonRim = smoothstep(0.76, 0.98, luma) * (1.0 - skyBlue) * (1.0 - closeFace * 0.55);
-    nc = illuminate(nc, vec3(0.58, 0.78, 1.0) * moonRim * 0.28);
-
-    // Aspect-corrected circular twinkling stars in clean upper night sky ONLY (gentle 3D perspective expansion on push-in)
-    float starMask = skyBlue * (1.0 - cloudMask) * (1.0 - closeFace) * (1.0 - smoothstep(0.38, 0.48, uv.y));
-    if (starMask > 0.01) {
-      vec2 starUv = vec2(0.55, 0.45) + (uv - vec2(0.55, 0.45)) / (1.0 + 0.14 * uSequenceProgress);
-      float stars = nightStarfield(starUv, uTime);
-      vec3 starCol = mix(vec3(0.78, 0.90, 1.0), vec3(1.0, 0.95, 0.82), hash21(floor(starUv * 92.0)));
-      nc = illuminate(nc, starCol * stars * starMask * 0.92);
-    }
-
-    // Delicate silver full moon + soft lunar halo that glides naturally out past top-right as camera pushes in
-    // (NEVER sits pinned in place fading like a transparent sticker!)
-    vec2 moonBase = uIsMobileAtlas > 0.5 ? vec2(0.84, 0.13) : vec2(0.885, 0.105);
-    vec2 moonCenter = moonBase + vec2(0.36, -0.22) * uSequenceProgress;
-    vec2 md = (uv - moonCenter) * vec2(uIsMobileAtlas > 0.5 ? uTileAspect : ASPECT, 1.0);
-    float mDist = length(md);
-    float moonHalo = exp(-9.5 * mDist * mDist) * 0.26 + exp(-2.4 * mDist * mDist) * 0.12;
-    float maria = 0.91 + 0.09 * fbm2(md * 110.0 + vec2(3.1, 1.7));
-    float moonDisc = (1.0 - smoothstep(0.015, 0.0185, mDist)) * skyBlue * (1.0 - cloudMask * 0.88) * (1.0 - closeFace);
-    nc = illuminate(nc, vec3(0.72, 0.86, 1.0) * moonHalo * upperSkyBand * (1.0 - closeFace));
-    nc = illuminate(nc, vec3(0.95, 0.98, 1.0) * maria * moonDisc * 0.94);
-
-    // Camera-tracked warm tungsten architectural & distant island lights (move WITH real 3D scene parallax!)
-    float lightLive = 1.0 - smoothstep(0.06, 0.20, uSequenceProgress);
-    if (lightLive > 0.005) {
-      vec3 warmBulb = vec3(1.0, 0.72, 0.34);
-      vec3 warmSpill = vec3(1.0, 0.60, 0.22);
-      if (uIsMobileAtlas < 0.5) {
-        // 1. Left glass terrace doors shift left at exact curtain dolly speed (2.15 * seq) so light stays strictly inside panes!
-        vec2 doorUv = uv + vec2(uSequenceProgress * 2.15, 0.0);
-        float isFoliage = smoothstep(0.04, 0.14, c.r - c.b) + smoothstep(0.04, 0.14, c.g - c.b);
-        float glassPane = boxMask(doorUv, vec2(0.042, 0.68), vec2(0.042, 0.22), 0.022)
-          * (1.0 - smoothstep(0.22, 0.44, luma))
-          * (1.0 - clamp(isFoliage, 0.0, 1.0));
-        float floorBounce = boxMask(doorUv, vec2(0.14, 0.86), vec2(0.12, 0.12), 0.07) * smoothstep(0.14, 0.48, luma);
-        nc = illuminate(nc, warmBulb * glassPane * 0.50 * lightLive);
-        nc = illuminate(nc, warmSpill * floorBounce * 0.16 * lightLive);
-
-        // 2. Distant hillside coastal village & observatory dome track outward radially from camera focus (0.61, 0.46)
-        vec2 midUv = vec2(0.61, 0.46) + (uv - vec2(0.61, 0.46)) / (1.0 + 0.92 * uSequenceProgress);
-        float villageBox = boxMask(midUv, vec2(0.215, 0.545), vec2(0.068, 0.040), 0.018);
-        if (villageBox > 0.01) {
-          vec2 vg = midUv * vec2(210.0, 125.0);
-          float vSeed = hash21(floor(vg));
-          float vDot = 1.0 - smoothstep(0.0, 0.22, length(fract(vg) - 0.5));
-          float lit = smoothstep(0.78, 0.93, vSeed) * vDot * (0.85 + 0.15 * sin(uTime * 1.4 + vSeed * 40.0));
-          nc = illuminate(nc, warmBulb * villageBox * (0.06 + 0.64 * lit) * lightLive);
-        }
-
-        // 3. Subtle crisp warm architectural uplight tightly hugging the white observatory dome (zero oversized orange halo!)
-        vec2 domeD = (midUv - vec2(0.443, 0.453)) * vec2(ASPECT, 1.0);
-        float domeGlow = exp(-1200.0 * dot(domeD, domeD)) * 0.26 + exp(-320.0 * dot(domeD, domeD)) * 0.07;
-        nc = illuminate(nc, vec3(1.0, 0.80, 0.45) * domeGlow * lightLive);
-
-        // 4. Distant cruise ship tiny warm deck lights
-        vec2 shipD = (midUv - vec2(0.928, 0.488)) * vec2(ASPECT * 0.5, 2.4);
-        float shipGlow = exp(-1200.0 * dot(shipD, shipD)) * 0.45;
-        nc = illuminate(nc, warmBulb * shipGlow * lightLive);
-      } else {
-        // Mobile portrait: tightly-tracked subtle dome lantern on left island (slides cleanly off left edge with island!)
-        float mobLightLive = 1.0 - smoothstep(0.03, 0.12, uSequenceProgress);
-        vec2 mDomeCenter = vec2(0.062 - 0.85 * uSequenceProgress, 0.474);
-        vec2 mDomeD = (uv - mDomeCenter) * vec2(uTileAspect, 1.0);
-        float mDomeGlow = exp(-1300.0 * dot(mDomeD, mDomeD)) * 0.26 + exp(-340.0 * dot(mDomeD, mDomeD)) * 0.07;
-        nc = illuminate(nc, vec3(1.0, 0.80, 0.45) * mDomeGlow * mobLightLive);
-      }
-    }
-
-    res = mix(res, clamp(nc, 0.0, 1.0), nW);
-  }
-
-  return res;
-}
-
-// Luminous sunlit cyan-blue underwater cathedral (adapts seamlessly to Morning / Noon / Moonlit Night!)
 vec3 sampleSunlitOcean(vec2 uv) {
   float y = clamp(uv.y, 0.0, 1.0);
-  float mW = uThemeWeights.x;
-  float nW = uThemeWeights.z;
-
-  // Noon locked baseline (#2cb4dc -> #178dc9 -> #0c5d97)
   vec3 shallow = vec3(44.0, 180.0, 220.0) / 255.0;
   vec3 mid = vec3(23.0, 141.0, 201.0) / 255.0;
   vec3 deep = vec3(12.0, 93.0, 151.0) / 255.0;
-
-  // Morning: warm sunlit turquoise-champagne sunrise lagoon
-  shallow = mix(shallow, vec3(92.0, 202.0, 212.0) / 255.0, mW);
-  mid = mix(mid, vec3(44.0, 158.0, 194.0) / 255.0, mW);
-  deep = mix(deep, vec3(22.0, 102.0, 146.0) / 255.0, mW);
-
-  // Night: luminous moonlit deep sapphire-indigo (bright enough for crisp bubble legibility!)
-  shallow = mix(shallow, vec3(26.0, 108.0, 162.0) / 255.0, nW);
-  mid = mix(mid, vec3(14.0, 72.0, 126.0) / 255.0, nW);
-  deep = mix(deep, vec3(7.0, 38.0, 78.0) / 255.0, nW);
-
   vec3 waterCol = mix(shallow, mid, smoothstep(0.0, 0.40, y));
   waterCol = mix(waterCol, deep, smoothstep(0.40, 1.04, y));
 
@@ -713,18 +491,16 @@ vec3 sampleSunlitOcean(vec2 uv) {
   float surfaceBand = 1.0 - smoothstep(0.0, 0.24, y);
   vec2 sunWin = vec2((uv.x - 0.32) * 1.45, y * 2.6);
   float snellWindow = exp(-2.2 * dot(sunWin, sunWin));
-  vec3 rayColor = mix(FOAM, vec3(1.0, 0.80, 0.50), mW * 0.72);
-  rayColor = mix(rayColor, vec3(0.68, 0.90, 1.0), nW * 0.65);
-  waterCol = illuminate(waterCol, mix(rayColor, uSunColor, 0.46) * snellWindow * (0.30 + 0.14 * surfWave) * (1.0 - 0.18 * nW));
-  waterCol = illuminate(waterCol, rayColor * surfaceBand * surfWave * (0.18 - 0.03 * nW));
+  waterCol = illuminate(waterCol, mix(FOAM, uSunColor, 0.46) * snellWindow * (0.30 + 0.14 * surfWave));
+  waterCol = illuminate(waterCol, FOAM * surfaceBand * surfWave * 0.18);
 
   vec2 wCoord = uv * METRIC;
   wCoord += 0.024 * sin(wCoord.yx * 19.0 + sin(uv * 27.0 - uTime * 0.42) + uTime * 0.35);
   float c1 = caustic(wCoord * 15.0, uTime * 0.56);
   float c2 = caustic(wCoord.yx * 24.0 + 3.7, -uTime * 0.41);
   float causticField = (0.088 * c1 + 0.056 * c2) * (1.0 - smoothstep(0.48, 1.02, y));
-  waterCol = illuminate(waterCol, mix(rayColor, uSunColor, 0.22) * causticField * (0.65 + 0.35 * uGodRays));
-  waterCol = illuminate(waterCol, rayColor * shafts(uv) * (0.55 + 0.85 * uGodRays) * (1.0 - 0.15 * nW));
+  waterCol = illuminate(waterCol, mix(FOAM, uSunColor, 0.22) * causticField * (0.65 + 0.35 * uGodRays));
+  waterCol = illuminate(waterCol, FOAM * shafts(uv) * (0.55 + 0.85 * uGodRays));
   return waterCol;
 }
 
@@ -746,7 +522,7 @@ void main() {
     if (uPupilGlow > 0.0 && uP >= 0.495) {
       color = mix(color, pupilOceanReflection(color, q), smoothstep(0.495, 0.520, uP));
     }
-    color = applyTimeAtmosphere(color, q);
+    color *= uAmbientTint;
   }
 
   if (uUnderwaterReveal > 0.0) {
@@ -831,13 +607,10 @@ function upload2D(gl: WebGL2RenderingContext, tex: WebGLTexture, src: DecodedIma
 
 export default function TerraceGazeCanvas({
   frame,
-  timeTheme,
   onReady,
   onContextLost,
 }: TerraceGazeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const timeThemeRef = useRef<TerraceTimeTheme>(timeTheme);
-  timeThemeRef.current = timeTheme;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -903,7 +676,7 @@ export default function TerraceGazeCanvas({
       'uSeqToEyeBlend', 'uSequenceProgress', 'uHasSeq',
       'uIsMobileAtlas', 'uTileAspect', 'uFrameFloat', 'uFrameCount', 'uUseFlow',
       'uSheetGrid', 'uFlowGrid',
-      'uSunColor', 'uAmbientTint', 'uThemeWeights', 'uCurtainLive', 'uHairLive',
+      'uSunColor', 'uAmbientTint', 'uCurtainLive', 'uHairLive',
       'uOceanLive', 'uCanopyLive', 'uStarBoost', 'uTime', 'uAspect', 'uP',
       'uKf1', 'uKf2', 'uKf3', 'uKf4', 'uTurnShimmer', 'uEyePlungeZoom',
       'uUnderwaterReveal', 'uPortalRefraction', 'uPupilGlow', 'uGodRays', 'uSmallBubbles', 'uStageAlpha',
@@ -1134,10 +907,6 @@ export default function TerraceGazeCanvas({
     let elapsed = 0;
     let previous: number | undefined;
     let displayP = frame.current.p;
-    const initTheme = timeThemeRef.current;
-    let wMorning = initTheme === 'morning' ? 1 : 0;
-    let wNoon = initTheme === 'noon' ? 1 : 0;
-    let wNight = initTheme === 'night' ? 1 : 0;
     const resetClock = () => {
       previous = undefined;
     };
@@ -1164,29 +933,6 @@ export default function TerraceGazeCanvas({
         if (Math.abs(rawP - displayP) < 0.00008) displayP = rawP;
       }
       const p = displayP;
-
-      // Smooth cinematic cross-fade between Morning / Noon / Night (~0.45s liquid transition)
-      const targetTheme = timeThemeRef.current;
-      const tM = targetTheme === 'morning' ? 1 : 0;
-      const tNoon = targetTheme === 'noon' ? 1 : 0;
-      const tN = targetTheme === 'night' ? 1 : 0;
-      const themeAlpha = 1 - Math.exp(-6.5 * dt);
-      wMorning += (tM - wMorning) * themeAlpha;
-      wNoon += (tNoon - wNoon) * themeAlpha;
-      wNight += (tN - wNight) * themeAlpha;
-      if (Math.abs(tM - wMorning) < 0.001) wMorning = tM;
-      if (Math.abs(tNoon - wNoon) < 0.001) wNoon = tNoon;
-      if (Math.abs(tN - wNight) < 0.001) wNight = tN;
-
-      const atmM = TERRACE_ATMOSPHERES.morning;
-      const atmNoon = TERRACE_ATMOSPHERES.noon;
-      const atmN = TERRACE_ATMOSPHERES.night;
-      const sunR = atmM.sunRgb[0] * wMorning + atmNoon.sunRgb[0] * wNoon + atmN.sunRgb[0] * wNight;
-      const sunG = atmM.sunRgb[1] * wMorning + atmNoon.sunRgb[1] * wNoon + atmN.sunRgb[1] * wNight;
-      const sunB = atmM.sunRgb[2] * wMorning + atmNoon.sunRgb[2] * wNoon + atmN.sunRgb[2] * wNight;
-      const ambR = atmM.ambientTint[0] * wMorning + atmNoon.ambientTint[0] * wNoon + atmN.ambientTint[0] * wNight;
-      const ambG = atmM.ambientTint[1] * wMorning + atmNoon.ambientTint[1] * wNoon + atmN.ambientTint[1] * wNight;
-      const ambB = atmM.ambientTint[2] * wMorning + atmNoon.ambientTint[2] * wNoon + atmN.ambientTint[2] * wNight;
 
       const aspect = width / height;
       const s = sampleTerraceTimeline(p, aspect);
@@ -1217,14 +963,10 @@ export default function TerraceGazeCanvas({
           uploadCallsDuringScroll: 0,
           sheetUploadsInitial,
           downloadProgress: flowAtlas.downloadProgress,
-          timeTheme: targetTheme,
           p,
         };
       }
 
-      gl.uniform3f(u.uSunColor, sunR, sunG, sunB);
-      gl.uniform3f(u.uAmbientTint, ambR, ambG, ambB);
-      gl.uniform3f(u.uThemeWeights, wMorning, wNoon, wNight);
       gl.uniform1f(u.uIsMobileAtlas, useMobileAtlas);
       gl.uniform1f(u.uFrameFloat, frameFloat);
       gl.uniform1f(u.uUseFlow, useFlow);
@@ -1277,8 +1019,6 @@ export default function TerraceGazeCanvas({
         gl.uniform1f(v.uBubbleRise, smooth(0.60, 0.90, p));
         gl.uniform1f(v.uP, p);
         gl.uniform1f(v.uStageAlpha, s.stageAlpha);
-        gl.uniform3f(v.uSunColor, sunR, sunG, sunB);
-        gl.uniform3f(v.uAmbientTint, ambR, ambG, ambB);
         gl.enable(gl.BLEND);
         gl.drawArrays(gl.TRIANGLES, 0, showBubbles ? BUBBLE_VERTICES : CANOPY_VERTICES);
         gl.disable(gl.BLEND);

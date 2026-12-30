@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useShell } from '@/components/shell/ShellProvider';
 import { useCardTransition } from '@/components/shell/TransitionProvider';
 import { onFrame } from '@/components/shell/frameLoop';
@@ -9,11 +8,7 @@ import { siteConfig } from '@/lib/siteConfig';
 import { CorridorCssFallback } from './CorridorCssFallback';
 import { useDiveBridge } from './DiveBridgeContext';
 import type { TerraceGazeCanvasProps } from './TerraceGazeCanvas';
-import {
-  resolveTerraceTimeTheme,
-  sampleTerraceTimeline,
-  type TerraceTimeTheme,
-} from './terraceTimeline';
+import { sampleTerraceTimeline } from './terraceTimeline';
 import {
   GALLERY_START_P,
   SETTLED_P,
@@ -34,45 +29,7 @@ export function CorridorStage() {
   const [Canvas, setCanvas] = useState<React.ComponentType<TerraceGazeCanvasProps> | null>(null);
   const [ready, setReady] = useState(false);
   const [posterMounted, setPosterMounted] = useState(true);
-  const [timeTheme, setTimeTheme] = useState<TerraceTimeTheme>('noon');
-  const [mounted, setMounted] = useState(false);
   const failed = useRef(false);
-
-  // Sync visitor's local wall-clock time (morning / noon / night) or explicit ?time= query on client mount
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    setMounted(true);
-    const params = new URLSearchParams(window.location.search);
-    const queryOverride = params.get('time');
-    if (queryOverride === 'morning' || queryOverride === 'noon' || queryOverride === 'night') {
-      setTimeTheme(queryOverride);
-      return;
-    }
-    try {
-      const saved = window.sessionStorage.getItem('yuzu-terrace-time');
-      if (saved === 'morning' || saved === 'noon' || saved === 'night') {
-        setTimeTheme(saved);
-        return;
-      }
-    } catch {
-      // sessionStorage unavailable
-    }
-    setTimeTheme(resolveTerraceTimeTheme(new Date()));
-  }, []);
-
-  const selectTimeTheme = useCallback((next: TerraceTimeTheme) => {
-    setTimeTheme(next);
-    try {
-      window.sessionStorage.setItem('yuzu-terrace-time', next);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  // Keep navbar text crisp over dark night sky vs bright morning/noon sky
-  useEffect(() => {
-    setNavTone(timeTheme === 'night' ? 'dark' : 'light');
-  }, [timeTheme, setNavTone]);
   const transitionPhaseRef = useRef(transitionState.phase);
   transitionPhaseRef.current = transitionState.phase;
 
@@ -380,15 +337,8 @@ export function CorridorStage() {
     >
       <div className="viewfinder">
         <div className="summer-stage" data-webgl={ready} aria-hidden="true">
-          {Canvas && (
-            <Canvas
-              frame={frame}
-              timeTheme={timeTheme}
-              onReady={onReady}
-              onContextLost={onContextLost}
-            />
-          )}
-          {posterMounted && <CorridorCssFallback ready={ready} timeTheme={timeTheme} />}
+          {Canvas && <Canvas frame={frame} onReady={onReady} onContextLost={onContextLost} />}
+          {posterMounted && <CorridorCssFallback ready={ready} />}
         </div>
 
         <div className="invitation">
@@ -407,41 +357,6 @@ export function CorridorStage() {
 
         <div className="scroll-cue">{copy.scrollHint}</div>
       </div>
-
-      {mounted &&
-        createPortal(
-          <div
-            className="time-theme-pill"
-            role="group"
-            aria-label="切换早午晚时段光影"
-            data-testid="time-theme-switcher"
-            data-theme={timeTheme}
-          >
-            {(
-              [
-                { id: 'morning', label: '晨', title: '晨曦日出（05:30–11:00）' },
-                { id: 'noon', label: '午', title: '盛夏正午（11:00–18:00）' },
-                { id: 'night', label: '晚', title: '月光星海（18:00–05:30）' },
-              ] as const
-            ).map((item) => {
-              const active = timeTheme === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={item.title}
-                  aria-pressed={active}
-                  data-time-option={item.id}
-                  className={`time-theme-btn${active ? ' is-active' : ''}`}
-                  onClick={() => selectTimeTheme(item.id)}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>,
-          document.body,
-        )}
     </section>
   );
 }
