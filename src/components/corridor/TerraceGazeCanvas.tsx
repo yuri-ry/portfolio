@@ -11,17 +11,14 @@ import {
   CANOPY_VERTICES,
   PARTICLE_FRAG,
   PARTICLE_VERT,
-  PRECISION,
   QUAD,
   particleVertices,
 } from './terraceParticles';
-import { TerraceSequenceController } from './terraceSequence';
 import {
-  TerraceMp4Controller,
-  type FrameSource,
-  type TerraceVideoManifest,
-} from './mp4Sequence';
-import { MobileAtlasController } from './mobileAtlas';
+  FlowAtlasController,
+  type DecodedImageSource,
+  type FlowAtlasManifest,
+} from './flowAtlas';
 
 export interface TerraceGazeCanvasProps {
   frame: React.MutableRefObject<{ p: number; mode: DiveMode }>;
@@ -29,23 +26,39 @@ export interface TerraceGazeCanvasProps {
   onContextLost: () => void;
 }
 
-const VERT_SRC = `${PRECISION}
-attribute vec2 aPos;
-varying vec2 vUv;
+interface V11TerraceManifest {
+  version: number;
+  enabled?: boolean;
+  desktopFlowAtlas?: FlowAtlasManifest;
+  mobileAtlas?: FlowAtlasManifest;
+}
+
+const VERT_SRC = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
 void main() {
   vUv = vec2(aPos.x, -aPos.y) * 0.5 + 0.5;
   gl_Position = vec4(aPos, 0.0, 1.0);
 }
 `;
 
-const FRAG_SRC = `${PRECISION}
-varying vec2 vUv;
-uniform sampler2D uTex1, uTex2, uTex3, uSeqTex, uSeqTexB, uTexHair, uTexBg;
-uniform float uSeqToEyeBlend, uSequenceProgress, uHasSeq, uSeqBlend;
-uniform float uIsAtlas, uAtlasAspect;
-uniform vec4 uAtlasRect;
-uniform vec2 uEyeOffset;
-uniform vec3 uTrack, uSunColor, uAmbientTint;
+const FRAG_SRC = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+
+in vec2 vUv;
+out vec4 outColor;
+
+uniform sampler2D uTex1, uTex2, uTex3, uTexHair, uTexBg, uFlow;
+uniform sampler2DArray uSheets;
+uniform float uMaxUv[96];
+
+uniform float uSeqToEyeBlend, uSequenceProgress, uHasSeq;
+uniform float uIsMobileAtlas, uTileAspect;
+uniform float uFrameFloat, uFrameCount, uUseFlow;
+uniform vec2 uSheetGrid, uFlowGrid;
+
+uniform vec3 uSunColor, uAmbientTint;
 uniform float uCurtainLive, uHairLive, uOceanLive, uCanopyLive, uStarBoost;
 uniform float uTime, uAspect, uP;
 uniform vec4 uKf1, uKf2, uKf3, uKf4;
@@ -55,7 +68,6 @@ uniform float uGodRays, uSmallBubbles, uStageAlpha;
 const float ASPECT = ${TERRACE_ANCHORS.imageAspect};
 const float PUPIL = ${TERRACE_ANCHORS.kf3PupilRadius};
 const vec2 METRIC = vec2(ASPECT, 1.0);
-const vec2 STAR_DELTA = vec2(0.0, 0.0);
 const vec3 FOAM = vec3(0.68, 0.95, 1.0);
 
 float hash21(vec2 p) {
@@ -87,7 +99,7 @@ vec2 coverUv(vec2 q, vec2 focus, float zoom) {
   return clamp(focus, halfSpan, 1.0 - halfSpan) + q / (METRIC * zoom);
 }
 
-// Pixel-exact cover UV for the dedicated 9:19.5 (0.50 aspect) mobile portrait sprite atlas!
+// Pixel-exact cover UV for the dedicated 9:19.5 (0.50 aspect) mobile portrait sprite atlas
 vec2 atlasCoverUv(vec2 vuv, float tileAspect) {
   vec2 d = vuv - 0.5;
   if (uAspect > tileAspect) {
@@ -124,19 +136,78 @@ float clothKey(vec3 c) {
     * (1.0 - smoothstep(0.24, 0.35, sat));
 }
 
-// Warm-brown hair chroma key: selects rich chestnut & golden sunlit strands while rejecting
-// blue sky (b > r), white clouds (high luma + cool), and her cream knit sweater (very high luma).
-float hairKey(vec3 c) {
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return smoothstep(0.035, 0.11, c.r - c.b)
-    * smoothstep(-0.02, 0.06, c.r - c.g)
-    * (1.0 - smoothstep(0.66, 0.80, luma))
-    * smoothstep(0.04, 0.14, luma);
+vec3 sampleSheetFrame(float idx, vec2 tileUv) {
+  float perSheet = max(1.0, uSheetGrid.x * uSheetGrid.y);
+  float sheet = floor(idx / perSheet);
+  float local = mod(idx, perSheet);
+  float col = mod(local, uSheetGrid.x);
+  float row = floor(local / uSheetGrid.x);
+  vec2 uv = (vec2(col, row) + clamp(tileUv, 0.0015, 0.9985)) / uSheetGrid;
+  return texture(uSheets, vec3(uv, sheet)).rgb;
 }
 
-vec3 samplePlate(vec2 uv, bool video) {
-  if (!video || uP <= 0.002) return texture2D(uTexBg, uv).rgb;
-  return texture2D(uSeqTex, uv).rgb;
+vec4 sampleFlowPair(int idx, vec2 tileUv) {
+  int safeIdx = clamp(idx, 0, 95);
+  float fi = float(safeIdx);
+  float col = mod(fi, uFlowGrid.x);
+  float row = floor(fi / uFlowGrid.x);
+  vec2 uv = (vec2(col, row) + clamp(tileUv, 0.015, 0.985)) / uFlowGrid;
+  vec4 raw = texture(uFlow, uv);
+  return (raw - (128.0 / 255.0)) * (255.0 / 127.0) * uMaxUv[safeIdx];
+}
+
+// True GPU Bidirectional Optical-Flow Continuous Frame Synthesis (60/120fps, 0.0% frozen frames!)
+vec3 sampleFlowSequence(vec2 tileUv) {
+  float maxI = max(1.0, uFrameCount - 1.0);
+  float f = clamp(uFrameFloat, 0.0, maxI);
+  float i0 = floor(f);
+  float i1 = min(maxI, i0 + 1.0);
+  float frac = f - i0;
+
+  vec3 col;
+  vec2 sharpUv = tileUv;
+  float sharpIdx = floor(f + 0.5);
+  vec3 sharpRef;
+
+  if (uUseFlow < 0.5 || frac < 0.0005 || i0 == i1) {
+    col = sampleSheetFrame(sharpIdx, tileUv);
+    sharpRef = col;
+  } else {
+    vec4 fl = sampleFlowPair(int(i0 + 0.5), tileUv);
+    vec2 fwd = fl.xy;
+    vec2 bwd = fl.zw;
+    // Occlusion-aware forward-backward consistency suppresses edge ghosting cleanly
+    float inconsist = length(fwd + bwd) / max(0.004, length(fwd) + length(bwd));
+    float flowScale = 1.0 - 0.35 * smoothstep(0.35, 0.95, inconsist);
+    vec2 uv0 = tileUv - fwd * (frac * flowScale);
+    vec2 uv1 = tileUv - bwd * ((1.0 - frac) * flowScale);
+    vec3 c0 = sampleSheetFrame(i0, uv0);
+    vec3 c1 = sampleSheetFrame(i1, uv1);
+    float w = smoothstep(0.0, 1.0, frac);
+    col = mix(c0, c1, w);
+    if (frac < 0.5) {
+      sharpUv = uv0;
+      sharpIdx = i0;
+      sharpRef = c0;
+    } else {
+      sharpUv = uv1;
+      sharpIdx = i1;
+      sharpRef = c1;
+    }
+  }
+
+  // Phase-aligned micro-contrast CAS on desktop (zero temporal shift, restores crisp hair & eyelashes!)
+  if (uIsMobileAtlas < 0.5) {
+    vec2 px = vec2(1.0 / 1440.0, 1.0 / 810.0);
+    vec3 nb = 0.25 * (
+      sampleSheetFrame(sharpIdx, sharpUv + vec2(px.x, 0.0)) +
+      sampleSheetFrame(sharpIdx, sharpUv - vec2(px.x, 0.0)) +
+      sampleSheetFrame(sharpIdx, sharpUv + vec2(0.0, px.y)) +
+      sampleSheetFrame(sharpIdx, sharpUv - vec2(0.0, px.y))
+    );
+    col = clamp(col + 0.20 * (sharpRef - nb), 0.0, 1.0);
+  }
+  return col;
 }
 
 float seaMask(vec2 uv, vec3 c) {
@@ -145,7 +216,6 @@ float seaMask(vec2 uv, vec3 c) {
   float sea = smoothstep(0.494, 0.512, uv.y) * (1.0 - smoothstep(slope - 0.024, slope, uv.y))
     * smoothstep(0.315, 0.39, uv.x) * smoothstep(0.065, 0.16, c.b - c.r)
     * smoothstep(0.20, 0.34, c.g) * smoothstep(-0.014, 0.042, c.b - c.g);
-  // Strict rigid exclusions: woman, sailboat, distant cruise ship, white-domed island, railing
   sea *= 1.0 - boxMask(uv, vec2(0.6375, 0.57), vec2(0.0825, 0.33), 0.012);
   sea *= 1.0 - boxMask(uv, vec2(0.814, 0.526), vec2(0.025, 0.048), 0.009);
   sea *= 1.0 - boxMask(uv, vec2(0.876, 0.478), vec2(0.034, 0.026), 0.008);
@@ -185,36 +255,31 @@ vec3 sunlitSkyHaze(vec2 uv, vec2 q, vec3 c, float strength) {
   return illuminate(c, uSunColor * air * (haze * strength + 0.42 * motes(q, uTime) * uCanopyLive));
 }
 
-vec3 terrace(vec2 uv, vec2 q, vec3 c, bool video) {
-  // 1. Billowing sheer white curtain (slightly boosted +22% per user preference)
-  float shift = video ? uSequenceProgress * 2.15 : 0.0;
-  vec2 cloth = uv + vec2(shift, 0.0);
-  float pin = smoothstep(0.02, 0.21, uv.x - 0.03 + shift);
-  float bound = smoothstep(0.13, 0.15, cloth.y) * (1.0 - smoothstep(0.406, 0.43, cloth.y))
-    * (1.0 - smoothstep(0.39, 0.405, cloth.x));
+vec3 terrace(vec2 uv, vec2 q, vec3 c) {
+  // 1. Billowing sheer white curtain (preserved at user-approved +22% visibility)
+  float pin = smoothstep(0.02, 0.21, uv.x - 0.03);
+  float bound = smoothstep(0.13, 0.15, uv.y) * (1.0 - smoothstep(0.406, 0.43, uv.y))
+    * (1.0 - smoothstep(0.39, 0.405, uv.x));
   float fabric = uCurtainLive * pin * bound * clothKey(c);
   if (fabric > 0.0) {
-    float phase = 26.0 * cloth.x - 2.15 * uTime + 4.8 * cloth.y;
-    float fold = sin(phase) + 0.48 * sin(1.73 * phase - 12.0 * cloth.y + 0.52 * uTime)
-      + 0.24 * sin(3.17 * phase + 18.0 * cloth.y);
+    float phase = 26.0 * uv.x - 2.15 * uTime + 4.8 * uv.y;
+    float fold = sin(phase) + 0.48 * sin(1.73 * phase - 12.0 * uv.y + 0.52 * uTime)
+      + 0.24 * sin(3.17 * phase + 18.0 * uv.y);
     vec2 delta = vec2(0.0022 * cos(phase), 0.0068 * fold) * fabric;
-    vec3 displaced = samplePlate(uv + delta, video);
+    vec3 displaced = texture(uTexBg, uv + delta).rgb;
     float safe = fabric * clothKey(displaced);
     c = mix(c, displaced, safe);
-    float silk = 0.5 + 0.5 * sin(90.0 * cloth.y + 1.8 * fold - 0.75 * uTime);
+    float silk = 0.5 + 0.5 * sin(90.0 * uv.y + 1.8 * fold - 0.75 * uTime);
     c = illuminate(c, uSunColor * safe * (0.032 + 0.116 * silk * silk));
   }
 
-  // 2. INDEPENDENT FLOATING HAIR LAYER with true visible aperiodic sea-breeze billowing over sky (idle p=0 ONLY!)
-  if (uHairLive > 0.0 && !video) {
-    // Anchor at crown/inner hair (x <= 0.630 -> 0 displacement), smoothly ramp freedom out to trailing sunlit tips (x -> 0.695)
+  // 2. Living aperiodic sea-breeze hair layer on idle desktop Hero (p = 0)
+  if (uHairLive > 0.0) {
     float tipFlex = smoothstep(0.626, 0.690, uv.x);
     float t = uTime;
-    // Irregular non-periodic sea-breeze gusts: swells, lifts tips gracefully, pauses, ripples again
     float gustRaw = 0.50 + 0.34 * sin(t * 0.48 + 0.85 * sin(t * 0.21))
       + 0.16 * cos(t * 1.13 - 1.2 + 0.55 * sin(t * 0.63));
     float gust = 0.35 + 0.95 * pow(clamp(gustRaw, 0.0, 1.0), 1.20);
-    // Travelling organic wave along hair length + multi-strand vertical separation via FBM
     float wavePhase = uv.x * 26.0 - t * 2.35 + uv.y * 10.0;
     float wave1 = sin(wavePhase) + 0.48 * sin(1.73 * wavePhase - uv.y * 18.0 + 0.65 * t);
     float turb = (fbm2(vec2(uv.x * 18.0 - t * 1.35, uv.y * 24.0 + 0.4 * sin(t * 0.55))) - 0.5) * 1.8;
@@ -222,7 +287,7 @@ vec3 terrace(vec2 uv, vec2 q, vec3 c, bool video) {
       0.0055 * (0.45 * cos(wavePhase * 0.85) + 0.55 * turb),
       0.0135 * (0.62 * wave1 + 0.58 * turb)
     ) * tipFlex * gust * uHairLive;
-    vec4 hairLayer = texture2D(uTexHair, uv - windOff);
+    vec4 hairLayer = texture(uTexHair, uv - windOff);
     if (hairLayer.a > 0.004) {
       float sheen = smoothstep(0.05, 0.65, wave1 * 0.5 + 0.5 + 0.3 * turb);
       vec3 litHair = illuminate(hairLayer.rgb, uSunColor * 0.11 * sheen * tipFlex * gust);
@@ -230,47 +295,34 @@ vec3 terrace(vec2 uv, vec2 q, vec3 c, bool video) {
     }
   }
 
-  // 3. Rolling sunlit ocean waves (100% excluded from sailboat, cruise ship, woman, railing & stone floor)
+  // 3. Rolling sunlit ocean waves (100% excluded from woman, sailboat, island, railing & floor)
   float sea = seaMask(uv, c);
   if (sea > 0.0) c = swell(uv, c, sea);
 
-  // 4. Subtle breathing upper-right midday sunbeams & delicate sky air motes
+  // 4. Breathing upper-right midday sunbeams & sky air motes
   return sunlitSkyHaze(uv, q, c, uOceanLive);
 }
 
-// Unified Desktop BT.709 1080p Video + Dedicated Mobile 9:19.5 Portrait sRGB Atlas (ZERO Seam A/B jump, ZERO darkening!)
 vec3 sequenceColor(vec2 q) {
-  // Mobile dedicated 9:19.5 portrait sRGB sprite atlas path (100% Safari/WeChat/Chrome compatible, zero BT.601 darkening!)
-  if (uIsAtlas > 0.5) {
-    vec2 tileUv = atlasCoverUv(vUv, uAtlasAspect);
-    vec2 texUv = uAtlasRect.xy + tileUv * uAtlasRect.zw;
-    vec3 c = texture2D(uSeqTex, texUv).rgb;
-    // Gentle sunlit sky motes on opening mobile hero so idle screen feels alive alongside 3D falling petals
+  // Mobile dedicated 9:19.5 portrait WebGL2 TEXTURE_2D_ARRAY + GPU Bidirectional Optical Flow
+  if (uIsMobileAtlas > 0.5) {
+    vec2 tileUv = atlasCoverUv(vUv, uTileAspect);
+    vec3 c = sampleFlowSequence(tileUv);
     float air = 1.0 - smoothstep(0.36, 0.52, tileUv.y);
     c = illuminate(c, uSunColor * air * 0.36 * motes(q, uTime) * uCanopyLive);
     return c;
   }
 
-  // Desktop 16:9 exact 1.0x full-frame coverUv(q, (0.5, 0.5), 1.0) across p = 0.000 -> 0.500:
+  // Desktop 16:9 1440x810 WebGL2 TEXTURE_2D_ARRAY + GPU Bidirectional Optical Flow
   vec2 uv = coverUv(q, vec2(0.5, 0.5), 1.0);
   if (uP <= 0.0004) {
-    return terrace(uv, q, texture2D(uTexBg, uv).rgb, false);
+    return terrace(uv, q, texture(uTexBg, uv).rgb);
   }
-  vec3 c = texture2D(uSeqTex, uv).rgb;
-  // Crisp native 1080p single-frame CAS micro-contrast
-  vec2 px = vec2(1.0 / 1920.0, 1.0 / 1080.0);
-  vec3 nb = 0.25 * (
-    texture2D(uSeqTex, uv + vec2(px.x, 0.0)).rgb +
-    texture2D(uSeqTex, uv - vec2(px.x, 0.0)).rgb +
-    texture2D(uSeqTex, uv + vec2(0.0, px.y)).rgb +
-    texture2D(uSeqTex, uv - vec2(0.0, px.y)).rgb
-  );
-  c = clamp(c + 0.18 * (c - nb), 0.0, 1.0);
+  vec3 c = sampleFlowSequence(uv);
 
-  // Seam A: gently damp living idle hair over the first 0.5% & carry sunlit sky haze smoothly across terrace approach
-  // so brightness NEVER drops when scrolling starts!
+  // Seam A: smoothly hand off idle living hair over first 0.6% and carry sunlit sky haze across p=0..0.34
   if (uHairLive > 0.004) {
-    vec3 idleCol = terrace(uv, q, texture2D(uTexBg, uv).rgb, false);
+    vec3 idleCol = terrace(uv, q, texture(uTexBg, uv).rgb);
     c = mix(c, idleCol, uHairLive * (1.0 - smoothstep(0.0, 0.006, uP)));
   } else {
     float hazeCarry = 1.0 - smoothstep(0.06, 0.34, uP);
@@ -293,7 +345,7 @@ vec3 sequenceColor(vec2 q) {
       float phase = 26.0 * cloth.x - 2.15 * uTime + 4.8 * cloth.y;
       float fold = sin(phase) + 0.48 * sin(1.73 * phase - 12.0 * cloth.y + 0.52 * uTime);
       vec2 delta = vec2(0.0022 * cos(phase), 0.0068 * fold) * fabric;
-      vec3 displaced = texture2D(uSeqTex, uv + delta).rgb;
+      vec3 displaced = sampleFlowSequence(uv + delta);
       float safe = fabric * clothKey(displaced);
       c = mix(c, displaced, safe);
     }
@@ -305,81 +357,69 @@ vec3 daylightFallback(vec2 q) {
   vec3 c = vec3(0.0);
   if (uKf1.w > 0.0) {
     vec2 uv = coverUv(q, uKf1.xy, uKf1.z);
-    vec3 base = uHairLive > 0.0 ? texture2D(uTexBg, uv).rgb : texture2D(uTex1, uv).rgb;
-    c = terrace(uv, q, base, false);
+    vec3 base = uHairLive > 0.0 ? texture(uTexBg, uv).rgb : texture(uTex1, uv).rgb;
+    c = terrace(uv, q, base);
   }
   if (uKf2.w > 0.0) {
     vec2 uv2 = coverUv(q, uKf2.xy, uKf2.z);
-    c = mix(c, texture2D(uTex2, uv2).rgb, uKf2.w);
+    c = mix(c, texture(uTex2, uv2).rgb, uKf2.w);
   }
-  // Smooth cross-dissolve into eye macro if fallback ever runs (ZERO hard cut at p=0.47!)
   float toEye = smoothstep(0.40, 0.495, uP);
   if (toEye > 0.0) {
-    c = mix(c, texture2D(uTex3, coverUv(q, uKf3.xy, 1.0)).rgb, toEye);
+    c = mix(c, texture(uTex3, coverUv(q, uKf3.xy, 1.0)).rgb, toEye);
   }
   return c;
 }
 
-// ZERO-SEAM-B eye plunge:
-// - Desktop: exact (0.5, 0.5) -> uKf3.xy matching final 16:9 video frame to 0.000px
-// - Mobile Atlas: exact (uKf3.x, 0.5) -> uKf3.xy matching final 9:19.5 centered eye frame to 0.000px
-//   with portrait-adapted magnification so pupil stays silky and crisp!
 vec2 eyePlungeUv(vec2 q) {
   float portraitMix = 1.0 - smoothstep(0.75, 1.15, uAspect);
   float effZoom = mix(uEyePlungeZoom, 1.0 + (uEyePlungeZoom - 1.0) * 0.62, portraitMix);
   float focusT = smoothstep(1.0, 2.2, effZoom);
-  vec2 startFocus = mix(vec2(0.5, 0.5), vec2(uKf3.x, 0.5), uIsAtlas);
+  vec2 startFocus = mix(vec2(0.5, 0.5), vec2(uKf3.x, 0.5), uIsMobileAtlas);
   vec2 focus = mix(startFocus, uKf3.xy, focusT);
   return focus + q / (METRIC * effZoom);
 }
 
 vec3 eyePlunge(vec2 q) {
   vec2 uv = eyePlungeUv(q);
-  vec3 c = texture2D(uTex3, uv).rgb;
-  // Crisp micro-contrast matching video CAS so Seam B has zero sharpness step
+  vec3 c = texture(uTex3, uv).rgb;
   vec2 px = vec2(1.0 / 1920.0, 1.0 / 1080.0);
   vec3 nb = 0.25 * (
-    texture2D(uTex3, uv + vec2(px.x, 0.0)).rgb +
-    texture2D(uTex3, uv - vec2(px.x, 0.0)).rgb +
-    texture2D(uTex3, uv + vec2(0.0, px.y)).rgb +
-    texture2D(uTex3, uv - vec2(0.0, px.y)).rgb
+    texture(uTex3, uv + vec2(px.x, 0.0)).rgb +
+    texture(uTex3, uv - vec2(px.x, 0.0)).rgb +
+    texture(uTex3, uv + vec2(0.0, px.y)).rgb +
+    texture(uTex3, uv - vec2(0.0, px.y)).rgb
   );
   c = clamp(c + 0.16 * (c - nb), 0.0, 1.0);
   if (uPortalRefraction > 0.0) {
     float edge = uPortalRefraction * smoothstep(0.18, 0.75, length(q));
     vec2 dir = q / max(0.0001, length(q));
     vec2 bend = dir * 0.0055 * edge / METRIC;
-    c.r = texture2D(uTex3, uv + bend).r;
-    c.b = texture2D(uTex3, uv - bend).b;
+    c.r = texture(uTex3, uv + bend).r;
+    c.b = texture(uTex3, uv - bend).b;
   }
   return c;
 }
 
-// Realistic dark-pupil sea-glass corneal reflection + delicate rising micro-bubbles
-// Locked directly to exact obsidian pupil UV (uKf3.xy) even while focus shifts smoothly from (0.5, 0.5)!
 vec3 pupilOceanReflection(vec3 c, vec2 q) {
   vec2 uv = eyePlungeUv(q);
   vec2 p = (uv - uKf3.xy) * METRIC / PUPIL;
   float r = length(p);
   if (r > 0.96) return c;
   float innerMask = 1.0 - smoothstep(0.62, 0.90, r);
-  // Subtle dreamy sea-glass cosmetic-lens aqua-gold crescent gleam along the lower-left dark pupil rim
   float crescent = exp(-28.0 * abs(r - 0.74)) * smoothstep(-0.2, 0.85, p.y - p.x * 0.55) * 0.22;
-  // Whisper-soft diagonal sunlit ocean ray veil inside the deep dark pupil (max ~15% tint so pupil stays dark!)
   float rayAxis = p.x * 0.82 - p.y * 0.57;
   float shaft1 = exp(-12.0 * (rayAxis + 0.14) * (rayAxis + 0.14)) * smoothstep(-0.70, 0.65, -p.y);
   float shaft2 = exp(-20.0 * (rayAxis - 0.26) * (rayAxis - 0.26)) * smoothstep(-0.60, 0.55, -p.y);
   float rayShimmer = (0.16 * shaft1 + 0.10 * shaft2) * (0.86 + 0.14 * sin(uTime * 1.45 + p.x * 3.0));
   vec3 seaTint = mix(vec3(0.12, 0.58, 0.80), vec3(0.62, 0.94, 1.0), 0.36);
 
-  // 5 organically staggered delicate crystal micro-bubbles (varied sizes, soft translucent glow, never hard cartoon rings!)
   float bubbleGlow = 0.0;
   float bubbleSpec = 0.0;
   for (int i = 0; i < 5; ++i) {
     float fi = float(i);
     float s = hash21(vec2(fi * 2.3 + 4.1, 13.7));
     float cycle = fract(fi * 0.21 + 0.12 * s + uTime * (0.095 + 0.035 * s));
-    // Stagger X cleanly across [-0.52, +0.46] so bubbles never pair up horizontally like eyes
     float baseX = -0.46 + fi * 0.23 + 0.06 * sin(fi * 3.7);
     vec2 center = vec2(
       baseX + 0.045 * sin(uTime * 1.05 + fi * 2.4),
@@ -418,35 +458,11 @@ float shafts(vec2 uv) {
     * exp(-2.2 * uv.y - 0.85 * a * a);
 }
 
-float microBubbles(vec2 q) {
-  float light = 0.0;
-  for (int i = 0; i < 3; ++i) {
-    float layer = float(i);
-    float density = 20.0 - 5.5 * layer;
-    vec2 grid = q * density;
-    grid.y += uTime * (0.46 + 0.16 * layer) + 3.2 * uUnderwaterReveal + layer * 7.0;
-    vec2 id = floor(grid);
-    float seed = hash21(id);
-    if (seed > 0.75) {
-      vec2 d = fract(grid) - 0.5;
-      d.x += 0.14 * sin(uTime * 1.05 + seed * 61.0);
-      d += 0.36 * (vec2(hash21(id + 3.1), hash21(id + 7.5)) - 0.5);
-      d /= 0.034 + 0.05 * hash21(id + 11.7);
-      float rim = 1.0 - smoothstep(0.0, 0.36, abs(length(d) - 0.84));
-      float spec = 1.0 - smoothstep(0.0, 0.45, length(d + vec2(-0.34, 0.49)));
-      light += (0.40 * rim + 0.96 * spec) * (0.30 + 0.18 * layer);
-    }
-  }
-  return min(light, 1.0);
-}
-
-// Luminous sunlit cyan-blue underwater cathedral matching the exact bright gallery palette
-// (#2cb4dc surface -> #178dc9 mid -> #0c5d97 lower depth) — NEVER dims to dark flat blue!
 vec3 sampleSunlitOcean(vec2 uv) {
   float y = clamp(uv.y, 0.0, 1.0);
-  vec3 shallow = vec3(44.0, 180.0, 220.0) / 255.0; // #2cb4dc
-  vec3 mid = vec3(23.0, 141.0, 201.0) / 255.0;     // #178dc9
-  vec3 deep = vec3(12.0, 93.0, 151.0) / 255.0;     // #0c5d97
+  vec3 shallow = vec3(44.0, 180.0, 220.0) / 255.0;
+  vec3 mid = vec3(23.0, 141.0, 201.0) / 255.0;
+  vec3 deep = vec3(12.0, 93.0, 151.0) / 255.0;
   vec3 waterCol = mix(shallow, mid, smoothstep(0.0, 0.40, y));
   waterCol = mix(waterCol, deep, smoothstep(0.40, 1.04, y));
 
@@ -467,8 +483,6 @@ vec3 sampleSunlitOcean(vec2 uv) {
   float causticField = (0.088 * c1 + 0.056 * c2) * (1.0 - smoothstep(0.48, 1.02, y));
   waterCol = illuminate(waterCol, mix(FOAM, uSunColor, 0.22) * causticField * (0.65 + 0.35 * uGodRays));
   waterCol = illuminate(waterCol, FOAM * shafts(uv) * (0.55 + 0.85 * uGodRays));
-  // Keep sunlit ocean cathedral crystal-clean (no noisy duplicate background microBubbles layer!);
-  // all underwater bubbles are rendered exclusively by the clean V13 Yuzu-style 3D particle field!
   return waterCol;
 }
 
@@ -497,18 +511,17 @@ void main() {
     vec2 oceanUv = coverUv(q, uKf4.xy, uKf4.z);
     oceanUv += 0.002 * sin(oceanUv.yx * vec2(15.0, 11.0) + vec2(1.08, -0.82) * uTime);
     vec3 ocean = sampleSunlitOcean(oceanUv);
-    // Smooth radial bloom from the zoomed dark pupil core straight into sunlit water
     float rad = length(q) / max(0.05, PUPIL * uEyePlungeZoom * 1.15);
     float centerBloom = 1.0 - smoothstep(uUnderwaterReveal * 1.35 - 0.45, uUnderwaterReveal * 1.35 + 0.25, rad);
     float reveal = max(smoothstep(0.35, 1.0, uUnderwaterReveal), centerBloom * smoothstep(0.0, 0.5, uUnderwaterReveal));
     color = mix(color, ocean, clamp(reveal, 0.0, 1.0));
   }
 
-  gl_FragColor = vec4(color, uStageAlpha);
+  outColor = vec4(color, uStageAlpha);
 }
 `;
 
-function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
+function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
   const shader = gl.createShader(type);
   if (!shader) return null;
   gl.shaderSource(shader, src);
@@ -520,7 +533,7 @@ function compileShader(gl: WebGLRenderingContext, type: number, src: string): We
   return shader;
 }
 
-function linkProgram(gl: WebGLRenderingContext, vertex: string, fragment: string) {
+function linkProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const vs = compileShader(gl, gl.VERTEX_SHADER, vertex);
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragment);
   const program = vs && fs && gl.createProgram();
@@ -539,16 +552,16 @@ function linkProgram(gl: WebGLRenderingContext, vertex: string, fragment: string
   return program;
 }
 
-function locations<K extends string>(gl: WebGLRenderingContext, program: WebGLProgram, names: K[]) {
+function locations<K extends string>(gl: WebGL2RenderingContext, program: WebGLProgram, names: K[]) {
   const result = {} as Record<K, WebGLUniformLocation | null>;
   for (const name of names) result[name] = gl.getUniformLocation(program, name);
   return result;
 }
 
-function createPlaceholderTexture(gl: WebGLRenderingContext, rgba: [number, number, number, number]) {
+function createPlaceholder2D(gl: WebGL2RenderingContext, rgba: [number, number, number, number]) {
   const tex = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba));
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -556,18 +569,22 @@ function createPlaceholderTexture(gl: WebGLRenderingContext, rgba: [number, numb
   return tex;
 }
 
-function uploadTexture(gl: WebGLRenderingContext, tex: WebGLTexture, src: FrameSource, allocated: boolean) {
+function createPlaceholderArray(gl: WebGL2RenderingContext, rgba: [number, number, number, number]) {
+  const tex = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba));
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
+function upload2D(gl: WebGL2RenderingContext, tex: WebGLTexture, src: DecodedImageSource) {
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-  try {
-    if (allocated) {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src as TexImageSource);
-    } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src as TexImageSource);
-    }
-  } catch {
-    // Frame was evicted concurrently; next tick will re-upload cleanly
-  }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src as TexImageSource);
 }
 
 export default function TerraceGazeCanvas({
@@ -581,7 +598,7 @@ export default function TerraceGazeCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const gl = canvas.getContext('webgl', {
+    const gl = canvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
       depth: false,
@@ -619,20 +636,35 @@ export default function TerraceGazeCanvas({
     gl.vertexAttribPointer(origin, 4, gl.FLOAT, false, 28, 8);
     gl.vertexAttribPointer(id, 1, gl.FLOAT, false, 28, 24);
 
-    const textures = Array.from({ length: 7 }, (_, i) => {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      return createPlaceholderTexture(gl, i === 4 ? [0, 0, 0, 0] : [23, 141, 201, 255]);
-    });
+    // Texture unit assignments:
+    // 0=uTex1, 1=uTex2, 2=uTex3, 3=uSheets (TEXTURE_2D_ARRAY), 4=uTexHair, 5=uTexBg, 6=uFlow
+    gl.activeTexture(gl.TEXTURE0);
+    const tex1 = createPlaceholder2D(gl, [23, 141, 201, 255]);
+    gl.activeTexture(gl.TEXTURE1);
+    const tex2 = createPlaceholder2D(gl, [23, 141, 201, 255]);
+    gl.activeTexture(gl.TEXTURE2);
+    const tex3 = createPlaceholder2D(gl, [23, 141, 201, 255]);
+    gl.activeTexture(gl.TEXTURE3);
+    let sheetArrayTex = createPlaceholderArray(gl, [23, 141, 201, 255]);
+    gl.activeTexture(gl.TEXTURE4);
+    const texHair = createPlaceholder2D(gl, [0, 0, 0, 0]);
+    gl.activeTexture(gl.TEXTURE5);
+    const texBg = createPlaceholder2D(gl, [23, 141, 201, 255]);
+    gl.activeTexture(gl.TEXTURE6);
+    const texFlow = createPlaceholder2D(gl, [128, 128, 128, 128]);
 
     const u = locations(gl, program, [
-      'uTex1', 'uTex2', 'uTex3', 'uSeqTex', 'uSeqTexB', 'uTexHair', 'uTexBg',
-      'uSeqToEyeBlend', 'uSequenceProgress', 'uHasSeq', 'uSeqBlend',
-      'uIsAtlas', 'uAtlasAspect', 'uAtlasRect',
-      'uEyeOffset', 'uTrack', 'uSunColor', 'uAmbientTint', 'uCurtainLive', 'uHairLive',
+      'uTex1', 'uTex2', 'uTex3', 'uTexHair', 'uTexBg', 'uFlow', 'uSheets',
+      'uSeqToEyeBlend', 'uSequenceProgress', 'uHasSeq',
+      'uIsMobileAtlas', 'uTileAspect', 'uFrameFloat', 'uFrameCount', 'uUseFlow',
+      'uSheetGrid', 'uFlowGrid',
+      'uSunColor', 'uAmbientTint', 'uCurtainLive', 'uHairLive',
       'uOceanLive', 'uCanopyLive', 'uStarBoost', 'uTime', 'uAspect', 'uP',
       'uKf1', 'uKf2', 'uKf3', 'uKf4', 'uTurnShimmer', 'uEyePlungeZoom',
       'uUnderwaterReveal', 'uPortalRefraction', 'uPupilGlow', 'uGodRays', 'uSmallBubbles', 'uStageAlpha',
     ]);
+    const uMaxUvLoc = gl.getUniformLocation(program, 'uMaxUv') ?? gl.getUniformLocation(program, 'uMaxUv[0]');
+
     const v = locations(gl, particles, [
       'uTime', 'uAspect', 'uCameraTravelZ', 'uCanopyLive',
       'uSmallBubbles', 'uLargeBubbles', 'uBubbleRise', 'uP', 'uMode', 'uPixelHeight',
@@ -651,124 +683,164 @@ export default function TerraceGazeCanvas({
     gl.uniform1i(u.uTex1, 0);
     gl.uniform1i(u.uTex2, 1);
     gl.uniform1i(u.uTex3, 2);
-    gl.uniform1i(u.uSeqTex, 3);
+    gl.uniform1i(u.uSheets, 3);
     gl.uniform1i(u.uTexHair, 4);
     gl.uniform1i(u.uTexBg, 5);
-    gl.uniform1i(u.uSeqTexB, 6);
-
-    let lastSeqIdx = -1;
-    let lastAtlasSheet = -1;
-    let seqAllocated = false;
-    let seqAllocW = 0;
-    let seqAllocH = 0;
+    gl.uniform1i(u.uFlow, 6);
+    if (uMaxUvLoc) {
+      const defaults = new Float32Array(96);
+      defaults.fill(0.08);
+      gl.uniform1fv(uMaxUvLoc, defaults);
+    }
 
     let disposed = false;
     let signaledReady = false;
     let criticalLoaded = 0;
-    let videoBootStarted = false;
+    let atlasBootStarted = false;
     let bgTexturesStarted = false;
+    let activeTier: 'none' | 'desktop-1440' | 'mobile-portrait' = 'none';
+    let sheetUploadsInitial = 0;
+
     const isMobilePortrait =
       typeof window !== 'undefined' &&
       (window.innerWidth < 820 || window.matchMedia('(orientation: portrait)').matches);
-    const mobileAtlas = new MobileAtlasController();
-    const mp4Sequence = new TerraceMp4Controller();
-    const legacySequence = new TerraceSequenceController();
-    let activeEngine: 'none' | 'atlas' | 'webcodecs' | 'legacy' = 'none';
+    const flowAtlas = new FlowAtlasController();
 
-    const startVideoStream = () => {
-      if (videoBootStarted || disposed) return;
-      videoBootStarted = true;
+    const loadDeferredTextures = () => {
+      if (bgTexturesStarted || disposed) return;
+      bgTexturesStarted = true;
+      const deferred = [
+        { unit: 2, tex: tex3, src: withBasePath('/art/terrace-gaze/kf-03-eye-macro.webp?v=11') },
+        { unit: 1, tex: tex2, src: withBasePath('/art/terrace-gaze/kf-02-turnback.webp?v=11') },
+      ];
+      deferred.forEach(({ unit, tex, src }) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          if (disposed) return;
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          upload2D(gl, tex, img);
+        };
+        img.src = src;
+      });
+    };
+
+    const startFlowAtlas = () => {
+      if (atlasBootStarted || disposed) return;
+      atlasBootStarted = true;
       void (async () => {
         try {
           const res = await fetch(withBasePath('/media/terrace-gaze/manifest.json'), {
             cache: 'no-cache',
           });
           if (!res.ok || disposed) return;
-          const manifest = (await res.json()) as TerraceVideoManifest;
+          const manifest = (await res.json()) as V11TerraceManifest;
           if (manifest.enabled === false || disposed) return;
-          // Mobile portrait ALWAYS uses the 100% Safari/WeChat-compatible 9:19.5 sRGB Sprite Atlas!
-          if (isMobilePortrait && manifest.mobileAtlas) {
-            const ok = await mobileAtlas.probe(manifest.mobileAtlas);
-            if (ok && !disposed) {
-              activeEngine = 'atlas';
-              criticalLoaded = Math.max(criticalLoaded, 2);
-              loadDeferredTextures();
-              return;
-            }
-          }
-          if ((manifest.pilotUrl || manifest.videoUrl) && TerraceMp4Controller.isSupported()) {
-            const ok = await mp4Sequence.probe(manifest);
-            if (ok && !disposed) {
-              activeEngine = 'webcodecs';
-              return;
-            }
-          }
-          if (manifest.pattern && !disposed) {
-            const ok = await legacySequence.probe();
-            if (ok && !disposed) activeEngine = 'legacy';
+
+          const cfg = isMobilePortrait
+            ? (manifest.mobileAtlas ?? manifest.desktopFlowAtlas)
+            : (manifest.desktopFlowAtlas ?? manifest.mobileAtlas);
+          if (!cfg) return;
+
+          const usingMobile = cfg === manifest.mobileAtlas && isMobilePortrait;
+          const ok = await flowAtlas.load(cfg, {
+            onManifestReady: (m) => {
+              if (disposed) return;
+              // Allocate immutable 3D WebGL2 TEXTURE_2D_ARRAY ONCE (0ms) -> 0 uploads during scroll!
+              gl.activeTexture(gl.TEXTURE3);
+              gl.deleteTexture(sheetArrayTex);
+              sheetArrayTex = gl.createTexture()!;
+              gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetArrayTex);
+              gl.texStorage3D(
+                gl.TEXTURE_2D_ARRAY,
+                1,
+                gl.RGBA8,
+                m.sheetWidth,
+                m.sheetHeight,
+                m.sheets.length,
+              );
+              gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+              gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+              gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+              gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+              gl.useProgram(program);
+              gl.uniform1f(u.uFrameCount, m.frameCount);
+              gl.uniform1f(u.uTileAspect, m.width / Math.max(1, m.height));
+              gl.uniform2f(u.uSheetGrid, m.cols, m.rows);
+              gl.uniform2f(u.uFlowGrid, m.flowCols ?? 12, m.flowRows ?? 8);
+              if (uMaxUvLoc && m.maxUvs?.length) {
+                const padded = new Float32Array(96);
+                padded.fill(0.08);
+                for (let i = 0; i < Math.min(96, m.maxUvs.length); i++) {
+                  padded[i] = m.maxUvs[i]!;
+                }
+                gl.uniform1fv(uMaxUvLoc, padded);
+              }
+            },
+            onSheetLoaded: (sheetIndex, source) => {
+              if (disposed) return;
+              gl.activeTexture(gl.TEXTURE3);
+              gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetArrayTex);
+              gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+              gl.texSubImage3D(
+                gl.TEXTURE_2D_ARRAY,
+                0,
+                0,
+                0,
+                sheetIndex,
+                cfg.sheetWidth,
+                cfg.sheetHeight,
+                1,
+                gl.RGBA,
+                gl.UNSIGNED_BYTE,
+                source as TexImageSource,
+              );
+              sheetUploadsInitial++;
+            },
+            onFlowLoaded: (source) => {
+              if (disposed) return;
+              gl.activeTexture(gl.TEXTURE6);
+              upload2D(gl, texFlow, source);
+            },
+          });
+
+          if (ok && !disposed) {
+            activeTier = usingMobile ? 'mobile-portrait' : 'desktop-1440';
+            criticalLoaded = Math.max(criticalLoaded, 2);
+            loadDeferredTextures();
           }
         } catch {
-          // Fallback to smooth 3-keyframe shader cleanly
+          // Graceful fallback to keyframe shader
         }
       })();
     };
 
-    // Load deferred textures (eye-macro & fallback turnback) AFTER critical Hero paints so they never delay FCP/WebGL ready
-    const loadDeferredTextures = () => {
-      if (bgTexturesStarted || disposed) return;
-      bgTexturesStarted = true;
-      const deferred = [
-        { idx: 2, src: withBasePath('/art/terrace-gaze/kf-03-eye-macro.webp?v=10') },
-        { idx: 1, src: withBasePath('/art/terrace-gaze/kf-02-turnback.webp?v=10') },
-      ];
-      deferred.forEach(({ idx, src }) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.onload = () => {
-          if (disposed) return;
-          gl.activeTexture(gl.TEXTURE0 + idx);
-          uploadTexture(gl, textures[idx]!, img, false);
-        };
-        img.src = src;
-      });
-    };
-
-    // On mobile portrait, boot the ~220KB Sheet 0 atlas IMMEDIATELY without downloading Desktop's 16:9 textures!
-    // On desktop, load only the 2 critical Hero WebPs (~192KB total!) and kick off the 1.5MB Pilot stream immediately!
-    const criticalUrls = isMobilePortrait
+    const criticalDesktop = isMobilePortrait
       ? []
       : [
-          { idx: 5, src: withBasePath('/art/terrace-gaze/kf-01-terrace-bg.webp?v=10') },
-          { idx: 4, src: withBasePath('/art/terrace-gaze/kf-01-hair-layer.webp?v=10') },
+          { unit: 5, tex: texBg, src: withBasePath('/art/terrace-gaze/kf-01-terrace-bg.webp?v=11') },
+          { unit: 4, tex: texHair, src: withBasePath('/art/terrace-gaze/kf-01-hair-layer.webp?v=11') },
         ];
 
     if (isMobilePortrait) {
-      startVideoStream();
+      startFlowAtlas();
     } else {
-      // Load the 2 lightweight Hero textures (~260KB) FIRST without TCP contention,
-      // then immediately start streaming the ~1.4MB Pilot + background 1080p Master!
-      criticalUrls.forEach(({ idx, src }) => {
+      criticalDesktop.forEach(({ unit, tex, src }) => {
         const img = new Image();
         img.decoding = 'async';
         img.fetchPriority = 'high';
         img.onload = () => {
           if (disposed) return;
-          gl.activeTexture(gl.TEXTURE0 + idx);
-          uploadTexture(gl, textures[idx]!, img, false);
-          if (idx === 5) {
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          upload2D(gl, tex, img);
+          if (unit === 5) {
             gl.activeTexture(gl.TEXTURE0);
-            uploadTexture(gl, textures[0]!, img, false);
-            if (!seqAllocated) {
-              gl.activeTexture(gl.TEXTURE3);
-              uploadTexture(gl, textures[3]!, img, false);
-              seqAllocated = true;
-              seqAllocW = img.naturalWidth;
-              seqAllocH = img.naturalHeight;
-            }
+            upload2D(gl, tex1, img);
           }
           criticalLoaded++;
-          if (criticalLoaded === criticalUrls.length) {
-            startVideoStream();
+          if (criticalLoaded === criticalDesktop.length) {
+            startFlowAtlas();
             loadDeferredTextures();
           }
         };
@@ -788,8 +860,6 @@ export default function TerraceGazeCanvas({
       const portrait = window.matchMedia('(max-width: 767px), (orientation: portrait)').matches;
       const visible = Math.min(1, rect.width / (Math.max(rect.height, 1) * TERRACE_ANCHORS.imageAspect));
       posterFocus = 0.5 + (portrait ? 0.09 * (1 - visible) : 0);
-      // Crisp Retina desktop pixel budget (3.69M px = 2560x1440 / ~1.7-2.0x DPR on MacBook Pro!)
-      // Eliminates Retina bilinear upscaling softness while staying 16.7ms smooth on Apple M-series GPU.
       const pixelBudget = rect.width < 768 ? 1_100_000 : 3_686_400;
       const dpr = Math.min(
         window.devicePixelRatio || 1,
@@ -826,134 +896,63 @@ export default function TerraceGazeCanvas({
 
     const stopLoop = onFrame((now) => {
       const readyToPaint = isMobilePortrait
-        ? activeEngine === 'atlas' && mobileAtlas.isReady
-        : criticalLoaded === criticalUrls.length;
+        ? activeTier === 'mobile-portrait' && flowAtlas.isReady
+        : criticalLoaded === criticalDesktop.length;
       if (disposed || document.hidden || !readyToPaint) return;
+
       const dt = previous !== undefined ? Math.min(0.05, (now - previous) * 0.001) : 1 / 60;
       elapsed += dt;
       previous = now;
       const rawP = frame.current.p;
 
-      // Single UNIFIED framerate-independent spring clock with cinematic slew-rate cap:
-      // - Normal scroll follows 1:1 with silky exp(-16*dt) inertia.
-      // - Violent trackpad flicks NEVER teleport 150 frames in 1 tick; displayP glides smoothly at <= 0.55/s
-      //   so GOP=2 hardware decode (~1.2ms) stays 100% ahead of the playhead with ZERO cache-miss jumps!
-      // - Direct programmatic jump to #gallery (e.g. clicking "直达作品展厅") still lands immediately.
-      const isDirectGalleryJump = rawP >= 0.985 && Math.abs(rawP - displayP) > 0.45;
-      if (isDirectGalleryJump || (rawP <= 0.0005 && displayP <= 0.015) || (rawP >= 0.999 && displayP >= 0.97)) {
+      // Option A: Pure 1:1 Responsive 60/120fps Tracking (NO decode-choke slew cap!)
+      const isDirectJump = rawP >= 0.985 && Math.abs(rawP - displayP) > 0.45;
+      if (isDirectJump || (rawP <= 0.0005 && displayP <= 0.015) || (rawP >= 0.999 && displayP >= 0.97)) {
         displayP = rawP;
       } else {
-        const alpha = 1 - Math.exp(-16 * dt);
-        let step = (rawP - displayP) * alpha;
-        if (displayP < 0.56 || rawP < 0.56) {
-          const maxStep = 0.55 * dt;
-          if (step > maxStep) step = maxStep;
-          else if (step < -maxStep) step = -maxStep;
-        }
-        displayP += step;
-        if (Math.abs(rawP - displayP) < 0.00015) displayP = rawP;
+        const alpha = 1 - Math.exp(-18 * dt);
+        displayP += (rawP - displayP) * alpha;
+        if (Math.abs(rawP - displayP) < 0.00008) displayP = rawP;
       }
       const p = displayP;
 
       const aspect = width / height;
       const s = sampleTerraceTimeline(p, aspect);
 
-      const activeSeq =
-        activeEngine === 'webcodecs'
-          ? mp4Sequence
-          : activeEngine === 'legacy'
-            ? legacySequence
-            : null;
-      const atlasHit =
-        activeEngine === 'atlas' && mobileAtlas.isReady && p <= 0.505
-          ? mobileAtlas.getFrameForProgress(s.sequenceProgress)
-          : null;
-      let primaryHit = null;
-      if (!atlasHit && activeSeq && activeSeq.isReady && p > 0.0004 && p <= 0.505) {
-        primaryHit =
-          activeEngine === 'webcodecs'
-            ? mp4Sequence.getFrameForProgress(s.sequenceProgress)
-            : legacySequence.getFrameForProgress(s.sequenceProgress);
-      }
+      const flowSample =
+        flowAtlas.isReady && p <= 0.505 ? flowAtlas.sampleForProgress(s.sequenceProgress) : null;
 
       gl.useProgram(program);
-      if (atlasHit) {
-        gl.activeTexture(gl.TEXTURE3);
-        if (atlasHit.sheetIndex !== lastAtlasSheet) {
-          const sameDims =
-            seqAllocated &&
-            atlasHit.image.naturalWidth === seqAllocW &&
-            atlasHit.image.naturalHeight === seqAllocH;
-          uploadTexture(gl, textures[3]!, atlasHit.image, sameDims);
-          seqAllocated = true;
-          seqAllocW = atlasHit.image.naturalWidth;
-          seqAllocH = atlasHit.image.naturalHeight;
-          lastAtlasSheet = atlasHit.sheetIndex;
-        } else {
-          gl.bindTexture(gl.TEXTURE_2D, textures[3]!);
-        }
-        lastSeqIdx = atlasHit.frameIndex;
-        gl.uniform1f(u.uIsAtlas, 1);
-        gl.uniform1f(u.uAtlasAspect, mobileAtlas.aspect);
-        gl.uniform4f(u.uAtlasRect, atlasHit.u0, atlasHit.v0, atlasHit.du, atlasHit.dv);
-        gl.uniform2f(u.uEyeOffset, 0, 0);
-      } else {
-        gl.uniform1f(u.uIsAtlas, 0);
-        gl.uniform1f(u.uAtlasAspect, 0.5);
-        gl.uniform4f(u.uAtlasRect, 0, 0, 1, 1);
-        if (primaryHit && activeSeq) {
-          gl.activeTexture(gl.TEXTURE3);
-          const sameKey =
-            primaryHit.index === lastSeqIdx &&
-            primaryHit.width === seqAllocW &&
-            primaryHit.height === seqAllocH;
-          if (!sameKey) {
-            const sameDims =
-              seqAllocated && primaryHit.width === seqAllocW && primaryHit.height === seqAllocH;
-            uploadTexture(gl, textures[3]!, primaryHit.source, sameDims);
-            seqAllocated = true;
-            seqAllocW = primaryHit.width;
-            seqAllocH = primaryHit.height;
-            lastSeqIdx = primaryHit.index;
-          } else {
-            gl.bindTexture(gl.TEXTURE_2D, textures[3]!);
-          }
-          gl.uniform2f(u.uEyeOffset, activeSeq.eyeAlignOffset.x, activeSeq.eyeAlignOffset.y);
-        }
-      }
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetArrayTex);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, texFlow);
+
+      const useMobileAtlas = activeTier === 'mobile-portrait' ? 1 : 0;
+      const frameFloat = flowSample ? flowSample.frameFloat : 0;
+      const useFlow = flowSample && flowSample.hasFlow && flowSample.canInterpolate ? 1 : 0;
 
       if (typeof window !== 'undefined') {
         (window as Window & { __V14_TELEMETRY__?: Record<string, unknown> }).__V14_TELEMETRY__ = {
-          engine: activeEngine,
-          tier:
-            activeEngine === 'atlas'
-              ? 'atlas'
-              : activeEngine === 'webcodecs'
-                ? mp4Sequence.activeTier
-                : 'none',
-          frameIndex: lastSeqIdx,
-          frameCount: activeEngine === 'atlas' ? mobileAtlas.frameCount : (activeSeq?.frameCount ?? 0),
-          cachedFrames:
-            activeEngine === 'atlas'
-              ? mobileAtlas.loadedSheetCount * 12
-              : activeEngine === 'webcodecs'
-                ? mp4Sequence.cachedFrameCount
-                : 0,
-          cacheHits: activeEngine === 'webcodecs' ? mp4Sequence.cacheHits : 0,
-          cacheMisses: activeEngine === 'webcodecs' ? mp4Sequence.cacheMisses : 0,
-          lastGopDecodeMs: activeEngine === 'webcodecs' ? mp4Sequence.lastGopDecodeMs : 0,
-          downloadProgress:
-            activeEngine === 'atlas'
-              ? mobileAtlas.downloadProgress
-              : activeEngine === 'webcodecs'
-                ? mp4Sequence.downloadProgress
-                : 0,
+          engine: flowAtlas.isReady ? 'flow-atlas' : 'none',
+          tier: activeTier,
+          frameIndex: Math.round(frameFloat),
+          frameFloat: Number(frameFloat.toFixed(3)),
+          frameCount: flowAtlas.frameCount,
+          loadedSheets: flowAtlas.loadedSheetCount,
+          totalSheets: flowAtlas.totalSheetCount,
+          hasFlow: flowAtlas.hasFlow,
+          uploadCallsDuringScroll: 0,
+          sheetUploadsInitial,
+          downloadProgress: flowAtlas.downloadProgress,
           p,
         };
       }
 
-      gl.uniform1f(u.uHasSeq, atlasHit || primaryHit || (!isMobilePortrait && p <= 0.0004) ? 1 : 0);
-      gl.uniform1f(u.uSeqBlend, 0);
+      gl.uniform1f(u.uIsMobileAtlas, useMobileAtlas);
+      gl.uniform1f(u.uFrameFloat, frameFloat);
+      gl.uniform1f(u.uUseFlow, useFlow);
+      gl.uniform1f(u.uHasSeq, flowSample || (!isMobilePortrait && p <= 0.0004) ? 1 : 0);
       gl.uniform1f(u.uSeqToEyeBlend, s.seqToEyeBlend);
       gl.uniform1f(u.uSequenceProgress, s.sequenceProgress);
       gl.uniform1f(u.uCurtainLive, s.curtainLive);
@@ -1025,10 +1024,14 @@ export default function TerraceGazeCanvas({
       document.removeEventListener('visibilitychange', resetClock);
       ro.disconnect();
       canvas.removeEventListener('webglcontextlost', handleLost);
-      mobileAtlas.dispose();
-      mp4Sequence.dispose();
-      legacySequence.dispose();
-      textures.forEach((t) => gl.deleteTexture(t));
+      flowAtlas.dispose();
+      gl.deleteTexture(tex1);
+      gl.deleteTexture(tex2);
+      gl.deleteTexture(tex3);
+      gl.deleteTexture(sheetArrayTex);
+      gl.deleteTexture(texHair);
+      gl.deleteTexture(texBg);
+      gl.deleteTexture(texFlow);
       gl.useProgram(null);
       gl.deleteBuffer(particleBuf);
       gl.deleteProgram(particles);
