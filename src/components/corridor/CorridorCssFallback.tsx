@@ -22,7 +22,7 @@ export function CorridorCssFallback({ ready = false }: CorridorCssFallbackProps)
       <picture className="fallback-picture">
         <source
           media="(max-width: 767px), (orientation: portrait)"
-          srcSet={withBasePath('/art/terrace-gaze/kf-01-mobile-poster.webp?v=10')}
+          srcSet={withBasePath('/art/terrace-gaze/kf-01-mobile-poster.webp?v=12')}
           type="image/webp"
         />
         <img

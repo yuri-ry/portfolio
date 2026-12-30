@@ -196,16 +196,34 @@ vec3 sampleFlowSequence(vec2 tileUv) {
     }
   }
 
-  // Phase-aligned micro-contrast CAS on desktop (zero temporal shift, restores crisp hair & eyelashes!)
-  if (uIsMobileAtlas < 0.5) {
-    vec2 px = vec2(1.0 / 1440.0, 1.0 / 810.0);
-    vec3 nb = 0.25 * (
-      sampleSheetFrame(sharpIdx, sharpUv + vec2(px.x, 0.0)) +
-      sampleSheetFrame(sharpIdx, sharpUv - vec2(px.x, 0.0)) +
-      sampleSheetFrame(sharpIdx, sharpUv + vec2(0.0, px.y)) +
-      sampleSheetFrame(sharpIdx, sharpUv - vec2(0.0, px.y))
-    );
-    col = clamp(col + 0.20 * (sharpRef - nb), 0.0, 1.0);
+  // Phase-aligned adaptive CAS sharpening (zero temporal shift, restores crisp hair, foliage & eyelashes on BOTH desktop and mobile!)
+  vec2 px = uIsMobileAtlas > 0.5 ? vec2(1.0 / 450.0, 1.0 / 900.0) : vec2(1.0 / 1440.0, 1.0 / 810.0);
+  vec3 nL = sampleSheetFrame(sharpIdx, sharpUv - vec2(px.x, 0.0));
+  vec3 nR = sampleSheetFrame(sharpIdx, sharpUv + vec2(px.x, 0.0));
+  vec3 nU = sampleSheetFrame(sharpIdx, sharpUv - vec2(0.0, px.y));
+  vec3 nD = sampleSheetFrame(sharpIdx, sharpUv + vec2(0.0, px.y));
+  vec3 nb = 0.25 * (nL + nR + nU + nD);
+  // Adaptive ringing clamp (FidelityFX CAS style: boosts detail without white halos on high-contrast edges)
+  vec3 minC = min(sharpRef, min(min(nL, nR), min(nU, nD)));
+  vec3 maxC = max(sharpRef, max(max(nL, nR), max(nU, nD)));
+  float sharpGain = uIsMobileAtlas > 0.5 ? 0.42 : 0.48;
+  vec3 sharpened = clamp(col + sharpGain * (sharpRef - nb), minC * 0.94, min(vec3(1.0), maxC * 1.05));
+  col = mix(col, sharpened, 0.92);
+
+  // Restore Seedance VAE contrast, sunlit brightness & vibrance drop (f=0 -> f=28+) so frames 1..N match Frame 0's bright crisp look!
+  // Smoothly ramps in after frame 0 (0.0 -> 0.05) and tapers gracefully before close-up skin/eye (0.58 -> 0.92).
+  float gradeAmt = smoothstep(0.0, 0.055, uSequenceProgress) * (1.0 - 0.72 * smoothstep(0.58, 0.92, uSequenceProgress));
+  if (gradeAmt > 0.001) {
+    // 1. Bright sunlit gamma & highlight lift (eliminates dull/dark mid-scroll tone)
+    vec3 lifted = pow(max(col, vec3(0.0001)), vec3(0.925)) + vec3(0.012, 0.014, 0.016);
+    // 2. Match Frame 0 punchy contrast (std 51 -> 55.5)
+    lifted = (lifted - 0.47) * 1.075 + 0.485;
+    // 3. Skin-safe vibrance boost (restores turquoise sea, blue sky & pink bougainvillea without reddening skin!)
+    float luma = dot(lifted, vec3(0.2126, 0.7152, 0.0722));
+    float skinLike = smoothstep(0.04, 0.16, lifted.r - lifted.b) * smoothstep(0.32, 0.55, luma) * (1.0 - smoothstep(0.22, 0.42, lifted.r - lifted.g));
+    float satBoost = mix(1.13, 1.02, skinLike);
+    lifted = mix(vec3(luma), lifted, satBoost);
+    col = clamp(mix(col, clamp(lifted, 0.0, 1.0), gradeAmt), 0.0, 1.0);
   }
   return col;
 }
