@@ -68,6 +68,11 @@ export function CorridorStage() {
       // ignore
     }
   }, []);
+
+  // Keep navbar text crisp over dark night sky vs bright morning/noon sky
+  useEffect(() => {
+    setNavTone(timeTheme === 'night' ? 'dark' : 'light');
+  }, [timeTheme, setNavTone]);
   const transitionPhaseRef = useRef(transitionState.phase);
   transitionPhaseRef.current = transitionState.phase;
 
@@ -383,7 +388,7 @@ export function CorridorStage() {
               onContextLost={onContextLost}
             />
           )}
-          {posterMounted && <CorridorCssFallback ready={ready} />}
+          {posterMounted && <CorridorCssFallback ready={ready} timeTheme={timeTheme} />}
         </div>
 
         <div className="invitation">

@@ -569,95 +569,110 @@ vec3 applyTimeAtmosphere(vec3 c, vec2 q) {
     res = mix(res, clamp(mc, 0.0, 1.0), mW);
   }
 
-  // 2. NIGHT (星月露台 + 室内/远岛暖灯): Hollywood Day-for-Night relighting + circular stars + delicate moon + warm tungsten lights
+  // 2. NIGHT (星月露台 + 室内/远岛暖灯): Hollywood Day-for-Night relighting + camera-tracked lights + moonlit deep sea
   if (nW > 0.001) {
-    float nightDim = mix(0.42, 0.76, closeFace);
-    float protectSkin = max(closeFace * 0.65, skinLike * 0.45);
+    float protectSkin = max(closeFace * 0.78, skinLike * 0.56);
     vec3 coolNight = vec3(
-      pow(max(c.r, 0.0001), 1.34) * 0.46,
-      pow(max(c.g, 0.0001), 1.20) * 0.60,
-      pow(max(c.b, 0.0001), 1.04) * 0.82
+      pow(max(c.r, 0.0001), 1.38) * 0.42,
+      pow(max(c.g, 0.0001), 1.26) * 0.54,
+      pow(max(c.b, 0.0001), 1.08) * 0.78
     );
+    // Warm-balanced moonlit skin & eye protection (keeps turnback face & close-up luminous and never cyan/muddy!)
     vec3 warmSkinNight = vec3(
-      pow(max(c.r, 0.0001), 1.12) * 0.76,
-      pow(max(c.g, 0.0001), 1.10) * 0.78,
-      pow(max(c.b, 0.0001), 1.04) * 0.88
+      pow(max(c.r, 0.0001), 1.04) * 0.84,
+      pow(max(c.g, 0.0001), 1.06) * 0.82,
+      pow(max(c.b, 0.0001), 1.05) * 0.88
     );
     vec3 nc = mix(coolNight, warmSkinNight, protectSkin);
 
+    // Deepen bright daytime turquoise/cyan sea (uv.y > 0.48) into rich moonlit Mediterranean midnight blue
+    // while keeping moonlit specular glints shimmering across the surface!
+    float lowerBand = smoothstep(0.47, 0.54, uv.y) * (1.0 - closeFace);
+    float turqSea = lowerBand * smoothstep(0.03, 0.16, c.b - c.r) * smoothstep(0.18, 0.42, c.g);
+    vec3 moonSea = vec3(
+      nc.r * 0.52,
+      nc.g * 0.56,
+      nc.b * 0.74
+    );
+    nc = mix(nc, moonSea, turqSea * 0.82);
+
     // Deep velvety Mediterranean midnight sky on BOTH Desktop and Mobile
-    vec3 skyNightCol = mix(vec3(0.020, 0.052, 0.155), vec3(0.060, 0.132, 0.285), smoothstep(0.0, 0.49, uv.y));
+    vec3 skyNightCol = mix(vec3(0.018, 0.048, 0.145), vec3(0.052, 0.118, 0.265), smoothstep(0.0, 0.49, uv.y));
     float skyStrength = uIsMobileAtlas > 0.5 ? 0.92 : 0.88;
     nc = mix(nc, skyNightCol, skyBlue * (1.0 - 0.72 * closeFace) * skyStrength);
 
     // Silvery moonlit night clouds (deeper night contrast, never hazy daytime white)
-    vec3 cloudNightCol = mix(vec3(0.08, 0.14, 0.28), vec3(0.36, 0.48, 0.68), smoothstep(0.55, 0.96, luma));
-    nc = mix(nc, cloudNightCol, cloudMask * (1.0 - 0.78 * closeFace) * 0.78);
+    vec3 cloudNightCol = mix(vec3(0.07, 0.13, 0.26), vec3(0.32, 0.44, 0.64), smoothstep(0.55, 0.96, luma));
+    nc = mix(nc, cloudNightCol, cloudMask * (1.0 - 0.78 * closeFace) * 0.80);
 
-    // Crisp moonlit specular preservation on sea ripples & hair rim
-    float moonRim = smoothstep(0.76, 0.98, luma) * (1.0 - skyBlue) * (1.0 - closeFace * 0.5);
-    nc = illuminate(nc, vec3(0.56, 0.76, 0.98) * moonRim * (0.24 + 0.12 * nightDim));
+    // Crisp silver moonlit specular path on sea ripples & hair rim
+    float moonRim = smoothstep(0.76, 0.98, luma) * (1.0 - skyBlue) * (1.0 - closeFace * 0.55);
+    nc = illuminate(nc, vec3(0.58, 0.78, 1.0) * moonRim * 0.28);
 
-    // Aspect-corrected circular twinkling stars in clean upper night sky ONLY
+    // Aspect-corrected circular twinkling stars in clean upper night sky ONLY (gentle 3D perspective expansion on push-in)
     float starMask = skyBlue * (1.0 - cloudMask) * (1.0 - closeFace) * (1.0 - smoothstep(0.38, 0.48, uv.y));
     if (starMask > 0.01) {
-      float stars = nightStarfield(uv, uTime);
-      vec3 starCol = mix(vec3(0.78, 0.90, 1.0), vec3(1.0, 0.95, 0.82), hash21(floor(uv * 92.0)));
+      vec2 starUv = vec2(0.55, 0.45) + (uv - vec2(0.55, 0.45)) / (1.0 + 0.14 * uSequenceProgress);
+      float stars = nightStarfield(starUv, uTime);
+      vec3 starCol = mix(vec3(0.78, 0.90, 1.0), vec3(1.0, 0.95, 0.82), hash21(floor(starUv * 92.0)));
       nc = illuminate(nc, starCol * stars * starMask * 0.92);
     }
 
-    // Delicate realistic silver full moon + soft lunar halo in upper-right open sky
-    // Fades out smoothly as camera pushes past into turnback so clouds never slice the moon disc!
-    float moonLive = 1.0 - smoothstep(0.06, 0.34, uSequenceProgress);
-    vec2 moonCenter = uIsMobileAtlas > 0.5 ? vec2(0.84, 0.13) : vec2(0.885, 0.105);
+    // Delicate silver full moon + soft lunar halo that glides naturally out past top-right as camera pushes in
+    // (NEVER sits pinned in place fading like a transparent sticker!)
+    vec2 moonBase = uIsMobileAtlas > 0.5 ? vec2(0.84, 0.13) : vec2(0.885, 0.105);
+    vec2 moonCenter = moonBase + vec2(0.36, -0.22) * uSequenceProgress;
     vec2 md = (uv - moonCenter) * vec2(uIsMobileAtlas > 0.5 ? uTileAspect : ASPECT, 1.0);
     float mDist = length(md);
-    float moonHalo = exp(-9.0 * mDist * mDist) * 0.28 + exp(-2.4 * mDist * mDist) * 0.13;
+    float moonHalo = exp(-9.5 * mDist * mDist) * 0.26 + exp(-2.4 * mDist * mDist) * 0.12;
     float maria = 0.91 + 0.09 * fbm2(md * 110.0 + vec2(3.1, 1.7));
-    float moonDisc = (1.0 - smoothstep(0.0155, 0.0195, mDist)) * skyBlue * (1.0 - cloudMask * 0.85) * moonLive;
+    float moonDisc = (1.0 - smoothstep(0.015, 0.0185, mDist)) * skyBlue * (1.0 - cloudMask * 0.88) * (1.0 - closeFace);
     nc = illuminate(nc, vec3(0.72, 0.86, 1.0) * moonHalo * upperSkyBand * (1.0 - closeFace));
     nc = illuminate(nc, vec3(0.95, 0.98, 1.0) * maria * moonDisc * 0.94);
 
-    // Warm tungsten architectural & distant island lights (fade out cleanly as camera dollies past!)
-    if (terraceFade > 0.005) {
+    // Camera-tracked warm tungsten architectural & distant island lights (move WITH real 3D scene parallax!)
+    float lightLive = 1.0 - smoothstep(0.06, 0.20, uSequenceProgress);
+    if (lightLive > 0.005) {
       vec3 warmBulb = vec3(1.0, 0.72, 0.34);
-      vec3 warmSpill = vec3(1.0, 0.62, 0.24);
+      vec3 warmSpill = vec3(1.0, 0.60, 0.22);
       if (uIsMobileAtlas < 0.5) {
-        // 1. Left terrace glass doors glowing warm amber from inside + soft bounce onto wet stone tiles
-        float glassPane = boxMask(uv, vec2(0.055, 0.66), vec2(0.055, 0.24), 0.035)
-          * (1.0 - smoothstep(0.24, 0.50, luma))
-          * smoothstep(0.04, 0.16, c.b - c.r + 0.10);
-        float doorGlow = exp(-26.0 * dot((uv - vec2(0.04, 0.64)) * vec2(1.5, 0.65), (uv - vec2(0.04, 0.64)) * vec2(1.5, 0.65)));
-        float floorBounce = boxMask(uv, vec2(0.16, 0.84), vec2(0.15, 0.14), 0.08) * smoothstep(0.12, 0.48, luma);
-        nc = illuminate(nc, warmBulb * glassPane * 0.54 * terraceFade);
-        nc = illuminate(nc, warmSpill * (doorGlow * 0.26 + floorBounce * 0.19) * terraceFade);
+        // 1. Left glass terrace doors shift left at exact curtain dolly speed (2.15 * seq) so light stays strictly inside panes!
+        vec2 doorUv = uv + vec2(uSequenceProgress * 2.15, 0.0);
+        float isFoliage = smoothstep(0.04, 0.14, c.r - c.b) + smoothstep(0.04, 0.14, c.g - c.b);
+        float glassPane = boxMask(doorUv, vec2(0.042, 0.68), vec2(0.042, 0.22), 0.022)
+          * (1.0 - smoothstep(0.22, 0.44, luma))
+          * (1.0 - clamp(isFoliage, 0.0, 1.0));
+        float floorBounce = boxMask(doorUv, vec2(0.14, 0.86), vec2(0.12, 0.12), 0.07) * smoothstep(0.14, 0.48, luma);
+        nc = illuminate(nc, warmBulb * glassPane * 0.50 * lightLive);
+        nc = illuminate(nc, warmSpill * floorBounce * 0.16 * lightLive);
 
-        // 2. Distant hillside coastal village warm window pinpoints
-        float villageBox = boxMask(uv, vec2(0.215, 0.545), vec2(0.075, 0.045), 0.02);
+        // 2. Distant hillside coastal village & observatory dome track outward radially from camera focus (0.61, 0.46)
+        vec2 midUv = vec2(0.61, 0.46) + (uv - vec2(0.61, 0.46)) / (1.0 + 0.92 * uSequenceProgress);
+        float villageBox = boxMask(midUv, vec2(0.215, 0.545), vec2(0.068, 0.040), 0.018);
         if (villageBox > 0.01) {
-          vec2 vg = uv * vec2(190.0, 115.0);
+          vec2 vg = midUv * vec2(210.0, 125.0);
           float vSeed = hash21(floor(vg));
-          float vDot = 1.0 - smoothstep(0.0, 0.24, length(fract(vg) - 0.5));
-          float lit = smoothstep(0.76, 0.92, vSeed) * vDot * (0.85 + 0.15 * sin(uTime * 1.4 + vSeed * 40.0));
-          nc = illuminate(nc, warmBulb * villageBox * (0.14 + 0.72 * lit) * terraceFade);
+          float vDot = 1.0 - smoothstep(0.0, 0.22, length(fract(vg) - 0.5));
+          float lit = smoothstep(0.78, 0.93, vSeed) * vDot * (0.85 + 0.15 * sin(uTime * 1.4 + vSeed * 40.0));
+          nc = illuminate(nc, warmBulb * villageBox * (0.06 + 0.64 * lit) * lightLive);
         }
 
-        // 3. White-domed observatory island subtle architectural warm uplight
-        vec2 domeD = (uv - vec2(0.443, 0.452)) * vec2(ASPECT, 1.0);
-        float domeGlow = exp(-480.0 * dot(domeD, domeD)) * 0.28 + exp(-160.0 * dot(domeD, domeD)) * 0.09;
-        nc = illuminate(nc, vec3(1.0, 0.82, 0.48) * domeGlow * terraceFade);
+        // 3. Subtle crisp warm architectural uplight tightly hugging the white observatory dome (zero oversized orange halo!)
+        vec2 domeD = (midUv - vec2(0.443, 0.453)) * vec2(ASPECT, 1.0);
+        float domeGlow = exp(-1200.0 * dot(domeD, domeD)) * 0.26 + exp(-320.0 * dot(domeD, domeD)) * 0.07;
+        nc = illuminate(nc, vec3(1.0, 0.80, 0.45) * domeGlow * lightLive);
 
-        // 4. Distant cruise ship warm deck lights
-        vec2 shipD = (uv - vec2(0.928, 0.488)) * vec2(ASPECT * 0.5, 2.2);
-        float shipGlow = exp(-900.0 * dot(shipD, shipD)) * 0.50;
-        nc = illuminate(nc, warmBulb * shipGlow * terraceFade);
+        // 4. Distant cruise ship tiny warm deck lights
+        vec2 shipD = (midUv - vec2(0.928, 0.488)) * vec2(ASPECT * 0.5, 2.4);
+        float shipGlow = exp(-1200.0 * dot(shipD, shipD)) * 0.45;
+        nc = illuminate(nc, warmBulb * shipGlow * lightLive);
       } else {
-        // Mobile portrait: subtle warm uplight on the left white-domed island + soft warm terrace edge bounce
-        vec2 mDomeD = (uv - vec2(0.062, 0.474)) * vec2(0.50, 1.0);
-        float mDomeGlow = exp(-520.0 * dot(mDomeD, mDomeD)) * 0.30 + exp(-160.0 * dot(mDomeD, mDomeD)) * 0.10;
-        nc = illuminate(nc, vec3(1.0, 0.82, 0.48) * mDomeGlow * terraceFade);
-        float mFloorBounce = boxMask(uv, vec2(0.14, 0.88), vec2(0.18, 0.10), 0.10) * smoothstep(0.18, 0.52, luma);
-        nc = illuminate(nc, warmSpill * mFloorBounce * 0.15 * terraceFade);
+        // Mobile portrait: tightly-tracked subtle dome lantern on left island (slides cleanly off left edge with island!)
+        float mobLightLive = 1.0 - smoothstep(0.03, 0.12, uSequenceProgress);
+        vec2 mDomeCenter = vec2(0.062 - 0.85 * uSequenceProgress, 0.474);
+        vec2 mDomeD = (uv - mDomeCenter) * vec2(uTileAspect, 1.0);
+        float mDomeGlow = exp(-1300.0 * dot(mDomeD, mDomeD)) * 0.26 + exp(-340.0 * dot(mDomeD, mDomeD)) * 0.07;
+        nc = illuminate(nc, vec3(1.0, 0.80, 0.45) * mDomeGlow * mobLightLive);
       }
     }
 
