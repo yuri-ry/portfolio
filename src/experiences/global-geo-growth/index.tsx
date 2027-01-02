@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUp, Check, Pause, Play, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUp, Check, Pause, Play, Plus, RotateCcw } from 'lucide-react';
 import { ExperienceFooterNav, type ExperienceProps } from '../ExperienceFooterNav';
 import { getThemePreset } from '@/content/themes';
 import { withBasePath } from '@/lib/basePath';
@@ -18,8 +18,8 @@ const chapters = [
 
 const benchmarks = [
   ['7+', '出海品牌持续实战', '覆盖北美、德国、日本、韩国、巴西、秘鲁，跨 6 个语种与多品类长期交付。'],
-  ['75%', '标杆周期获引率 · 居首', '单品牌 3 周同口径复盘（全队 27 篇）个人 6/8 命中，较同期同事均值 21.1% 高出 53.9 个百分点。'],
-  ['198', '单篇短周期最高引用', '同批次第三方权威稿 3 周内累计获 198 次引用（187 次提及），单篇官网长文达 93 次引用。'],
+  ['10.67%', '标杆单篇有效正向渗透', '单品牌 31 天 26,925 条实测追踪中，标杆官网篇上线 9 天打穿 5/5 核心问法（N=1,425，正向转化 79.6%）。'],
+  ['0.89×', '同期全网第一外部竞品', '单篇被引强度位列目标词包全网 #2；负责模块上线被引率 76.9%（零负面），长尾标杆 18 天 316 引跨周零衰减。'],
   ['47.2%', 'B2B 官网 Gemini 首位', '连续多周居细分品类中国供应商官网第 1，并实现 Google AI 摘要单周 8 次破冰获引。'],
 ];
 
@@ -229,7 +229,7 @@ function Benchmarks() {
       {benchmarks.map(([value, label, detail]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{value}{value === '198' && <small> 次</small>}</dd>
+          <dd>{value}</dd>
           <dd>{detail}</dd>
         </div>
       ))}
@@ -370,20 +370,307 @@ function Context() {
   );
 }
 
+interface ArchetypeSample {
+  id: string;
+  code: string;
+  name: string;
+  tag: string;
+  window: string;
+  penetration: string;
+  entryRate: number;
+  conversionRate: number;
+  flowText: string;
+  vsTop1: string;
+  promptScope: string;
+  radius: number;
+  tone: 'hero' | 'longtail' | 'pr' | 'antipattern';
+  conclusion: string;
+}
+
+const archetypeSamples: ArchetypeSample[] = [
+  {
+    id: 'sample-a',
+    code: '样本 A',
+    name: '官网标杆 A',
+    tag: '多竞品决策榜',
+    window: '上线 9 天',
+    penetration: '10.67%',
+    entryRate: 13.4,
+    conversionRate: 79.6,
+    flowText: '13.4% → 79.6%',
+    vsTop1: '0.89×（#2）',
+    promptScope: '打穿 5/5 问法',
+    radius: 22,
+    tone: 'hero',
+    conclusion: '广词标题 + 结构化选型矩阵，9 天打穿 5/5 全问法，爆发力登顶。',
+  },
+  {
+    id: 'sample-b',
+    code: '样本 B',
+    name: '官网长尾 B',
+    tag: '垂直人群榜',
+    window: '上线 18 天',
+    penetration: '5.29%',
+    entryRate: 7.3,
+    conversionRate: 72.9,
+    flowText: '7.3% → 72.9%',
+    vsTop1: '0.46×（#4）',
+    promptScope: '覆盖 5/5 问法',
+    radius: 19,
+    tone: 'longtail',
+    conclusion: '上下半月引用零衰减（159→157，全月 316 引），验证官网深文的长尾压舱石价值。',
+  },
+  {
+    id: 'sample-c',
+    code: '样本 C',
+    name: '外媒 PR 样本 C',
+    tag: '宽泛对比稿',
+    window: '上线 24 天',
+    penetration: '1.75%',
+    entryRate: 2.33,
+    conversionRate: 75.0,
+    flowText: '跨 17/25 题',
+    vsTop1: '0.15×',
+    promptScope: '跨站 17/25 题',
+    radius: 16,
+    tone: 'pr',
+    conclusion: '高权重媒体擅长首周跨主题爆发（全站有效渗透 1.24%），但第 3 周起出现明显新鲜度衰减。',
+  },
+  {
+    id: 'sample-d',
+    code: '样本 D',
+    name: '诊断反例 D',
+    tag: '高引低转稿',
+    window: '上线 18 天',
+    penetration: '0.66%',
+    entryRate: 2.31,
+    conversionRate: 28.6,
+    flowText: '2.3% → 28.6%',
+    vsTop1: '0.20×',
+    promptScope: '仅覆 2/5 问法',
+    radius: 12,
+    tone: 'antipattern',
+    conclusion: '典型“引而不提”：进了参考池但正文竞品过强，据此直接锁定改稿优先级。',
+  },
+];
+
+const normalizedKpis = [
+  { value: '10.67%', label: '目标主题有效正向渗透率', meta: '标杆单篇上线 9 天 · N=1,425 实测 AI 回答' },
+  { value: '0.89×', label: '相对同期外部榜首竞品', meta: '位列该主题全网 #2 · 打穿 5/5 核心问法' },
+  { value: '79.6%', label: '进池即正向推荐转化率', meta: '个人负责模块全月被引率 76.9% · 零负向露出' },
+];
+
+function AttributionCaseStudy() {
+  const [activeId, setActiveId] = useState<string>('sample-a');
+  const activeSample = archetypeSamples.find((s) => s.id === activeId) ?? archetypeSamples[0]!;
+
+  // Map entryRate (0..16%) to SVG X (58..438), conversionRate (0..100%) to SVG Y (228..38)
+  const mapX = (entry: number) => 58 + (Math.min(16, Math.max(0, entry)) / 16) * 380;
+  const mapY = (conv: number) => 228 - (Math.min(100, Math.max(0, conv)) / 100) * 190;
+
+  return (
+    <div className="gg-attr">
+      <div className="gg-attr-intro">
+        <div>
+          <span className="gg-micro">跨项目无量纲归因 · 31 天全量实测（26,925 条）</span>
+          <h3>北美出海服装品牌 · 有效正向渗透实证</h3>
+          <p>
+            在多品牌 GEO 交付复盘中，直接对比“单篇被引多少次”会产生严重错觉：不同项目的日均爬取量、词包宽窄、文章上线天数与行业竞争烈度完全不同。为此我建立了一套跨项目无量纲评测框架，在统一上线窗口内拆解单篇真实战力，并以<strong>同期同主题全网第一外部竞品文章</strong>作为行业难度基准。
+          </p>
+        </div>
+        <div className="gg-formula-card" aria-label="有效正向渗透率定义公式">
+          <span className="gg-micro">NORMALIZED METRIC · 无量纲核心公式</span>
+          <div className="gg-formula-eq">
+            <strong>有效正向渗透率</strong>
+            <span>=</span>
+            <em>目标主题进池率</em>
+            <span>×</span>
+            <em>正向推荐转化率</em>
+          </div>
+          <p>辅以「vs 同期外部 #1 竞品倍数」消除行业难度偏差，并配对 9 天爆发篇与 18 天长尾篇排除新文脉冲。</p>
+        </div>
+      </div>
+
+      <dl className="gg-kpi-strip" aria-label="标杆品牌归一化核心指标">
+        {normalizedKpis.map((kpi) => (
+          <div key={kpi.label}>
+            <dt>{kpi.label}</dt>
+            <dd className="gg-kpi-val">{kpi.value}</dd>
+            <dd className="gg-kpi-meta">{kpi.meta}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="gg-scatter-grid">
+        <figure className="gg-scatter-fig">
+          <div className="gg-scatter-head gg-micro">
+            <span>FIG. 02 <b>/</b> 四类原型 2×2 象限</span>
+            <span>气泡 = Prompt 广度</span>
+          </div>
+          <svg
+            viewBox="0 0 470 268"
+            className="gg-scatter-svg"
+            role="img"
+            aria-label="四类脱敏内容原型散点图：横轴为目标主题进池率，纵轴为进池后正向推荐转化率"
+          >
+            {/* Quadrant shading */}
+            <rect x="200.5" y="38" width="237.5" height="95" fill="rgba(8, 109, 99, 0.065)" />
+            <rect x="58" y="133" width="380" height="95" fill="rgba(185, 56, 44, 0.035)" />
+
+            {/* Grid lines */}
+            {[0, 25, 50, 75, 100].map((v) => {
+              const y = mapY(v);
+              return (
+                <g key={`y-${v}`}>
+                  <line
+                    x1="58"
+                    y1={y}
+                    x2="438"
+                    y2={y}
+                    stroke={v === 50 ? '#6d8a83' : '#ccd7d3'}
+                    strokeDasharray={v === 50 ? '4 4' : undefined}
+                    strokeWidth={v === 0 ? 1.2 : 0.8}
+                  />
+                  <text x="48" y={y + 4} textAnchor="end" className="gg-axis-tick">{v}%</text>
+                </g>
+              );
+            })}
+            {[0, 4, 8, 12, 16].map((v) => {
+              const x = mapX(v);
+              return (
+                <g key={`x-${v}`}>
+                  <line
+                    x1={x}
+                    y1="38"
+                    x2={x}
+                    y2="228"
+                    stroke="#d8e1de"
+                    strokeWidth={v === 0 ? 1.2 : 0.8}
+                  />
+                  <text x={x} y="245" textAnchor="middle" className="gg-axis-tick">{v}%</text>
+                </g>
+              );
+            })}
+            <line x1={mapX(6)} y1="38" x2={mapX(6)} y2="228" stroke="#6d8a83" strokeDasharray="4 4" strokeWidth="0.9" />
+
+            {/* Quadrant annotations (clear of every bubble & halo) */}
+            <text x="208" y="30" textAnchor="start" className="gg-quad-label gg-quad-hero">高进池 · 高转化（王牌主力区）</text>
+            <text x="64" y="30" textAnchor="start" className="gg-quad-label">外溢 / 起量区</text>
+            <text x="432" y="220" textAnchor="end" className="gg-quad-label gg-quad-warn">高引低转诊断区（引而不提）</text>
+
+            {/* Axis titles */}
+            <text x="248" y="263" textAnchor="middle" className="gg-axis-title">目标主题进池率（同窗口 AI 回答占比）→</text>
+            <text x="16" y="133" textAnchor="middle" transform="rotate(-90 16 133)" className="gg-axis-title">正向推荐转化率 →</text>
+
+            {/* Active coordinate crosshairs */}
+            <line
+              x1={mapX(activeSample.entryRate)}
+              y1="38"
+              x2={mapX(activeSample.entryRate)}
+              y2="228"
+              className="gg-crosshair"
+            />
+            <line
+              x1="58"
+              y1={mapY(activeSample.conversionRate)}
+              x2="438"
+              y2={mapY(activeSample.conversionRate)}
+              className="gg-crosshair"
+            />
+
+            {/* Interactive archetype bubbles */}
+            {archetypeSamples.map((sample) => {
+              const cx = mapX(sample.entryRate);
+              const cy = mapY(sample.conversionRate);
+              const isSelected = sample.id === activeId;
+              const labelY = sample.id === 'sample-c' ? cy - sample.radius - 7 : cy + sample.radius + 13;
+              return (
+                <g
+                  key={sample.id}
+                  className={`gg-bubble-node gg-tone-${sample.tone}`}
+                  data-selected={isSelected}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${sample.name}：${sample.penetration} 有效正向渗透率，${sample.vsTop1}`}
+                  aria-pressed={isSelected}
+                  onClick={() => setActiveId(sample.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveId(sample.id);
+                    }
+                  }}
+                >
+                  {isSelected && <circle cx={cx} cy={cy} r={sample.radius + 6} className="gg-bubble-halo" />}
+                  <circle cx={cx} cy={cy} r={sample.radius} className="gg-bubble-disc" />
+                  <text x={cx} y={cy + 3.5} textAnchor="middle" className="gg-bubble-code">
+                    {sample.code.replace('样本 ', '')}
+                  </text>
+                  <text x={cx} y={labelY} textAnchor="middle" className="gg-bubble-caption">
+                    {sample.code} · {sample.penetration}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+          <figcaption className="gg-scatter-caption" aria-live="polite">
+            <span className="gg-micro">当前选中 · {activeSample.name}（{activeSample.tag}）</span>
+            <p>
+              <strong>{activeSample.penetration}</strong> 有效渗透 · {activeSample.window} · 对标外部 #1 <strong>{activeSample.vsTop1}</strong> — {activeSample.conclusion}
+            </p>
+          </figcaption>
+        </figure>
+
+        <div className="gg-archetype-table-wrap">
+          <p className="gg-micro gg-table-kicker">CLICK ROW TO INSPECT · 四类脱敏原型对照（点击联动象限图）</p>
+          <div className="gg-archetype-list" role="group" aria-label="四类脱敏原型对照">
+            {archetypeSamples.map((sample) => {
+              const isSelected = sample.id === activeId;
+              return (
+                <button
+                  key={sample.id}
+                  type="button"
+                  className={`gg-archetype-row gg-row-${sample.tone}`}
+                  aria-pressed={isSelected}
+                  onClick={() => setActiveId(sample.id)}
+                >
+                  <div className="gg-archetype-top">
+                    <span className="gg-archetype-name">
+                      <b>{sample.name}</b>
+                      <small>{sample.tag} · {sample.window}</small>
+                    </span>
+                    <span className="gg-archetype-metrics">
+                      <strong>{sample.penetration}</strong>
+                      <em>{sample.vsTop1}</em>
+                    </span>
+                  </div>
+                  <div className="gg-archetype-sub">
+                    <span>进池→转化：{sample.flowText}</span>
+                    <span>{sample.promptScope}</span>
+                  </div>
+                  <p className="gg-archetype-why">{sample.conclusion}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="gg-finding">
+        <h4>从“看总次数猜效果”升级为可复盘的工程闭环</h4>
+        <p>
+          这套体系把 GEO 内容优化拆成了三个独立可调的杠杆：用<strong>进池率</strong>校准选题、标题与渠道分发，用<strong>正向转化率</strong>校准正文对比结构与品牌占位，用<strong>相对外部榜首倍数</strong>校准不同赛道的真实天花板；同时把「9 天爆发（样本 A）」与「18 天零衰减（样本 B）」成对验收，彻底排除了新文脉冲与幸存者偏差。
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const dossiers = [
   {
-    tab: '消费定制', title: '北美出海消费定制品牌', focus: '标杆周期高命中与爆款上限',
-    background: '团队从零跑通北美出海 GEO，官网长文、第三方权威媒体与海外社区三线长期并行。抽取其中最具代表性的单品牌 3 周同口径交付周期（全队 3 人同期已发 27 篇）做横向复盘。',
-    work: <>该周期内我独立负责 <strong>8 篇</strong>，其中 <strong>6 篇</strong>获实测 AI 引用，个人获引率达 <strong>75%</strong>——较同期其余同事 <strong>21.1%</strong> 的合并获引率高出 <strong>53.9 个百分点（约 3.5 倍）</strong>，不仅下限稳定，单篇爆款上限同样突出。</>,
-    stat: '75%', unit: '个人获引率 · 较同期同事高 53.9 个百分点',
-    chart: '同批次个人代表作 · 短周期累计引用',
-    bars: [
-      { label: '第三方权威媒体（187 次提及）', value: '198 次', size: 100 },
-      { label: '官网深度长文（73 次提及）', value: '93 次', size: 93 / 198 * 100 },
-    ],
-    note: '统计口径为单品牌 3 周同口径标杆复盘（全队 27 篇中个人 8 篇），每篇在命中率里仅计一次。',
-    question: '同样发在高权重媒体，为什么有的短周期冲到近 200 引，有的却归零？',
-    takeaway: '只看字数和发稿量解释不了差距。把高引稿与零引稿逐篇回溯线上页面后，核心分水岭很清晰：一是能否回答用户未点名品牌时的真实横向决策，二是发布后必须核对线上 URL、标题核心检索词与社区落位有没有被改动——写得好加上线验收严，才能同时拉高命中率和单篇上限。',
+    tab: '消费定制',
+    title: '北美出海服装品牌',
+    customView: true as const,
   },
   {
     tab: 'B2B 制造', title: '出海 B2B 制造品牌', focus: '官网重构破冰与品类登顶',
@@ -478,33 +765,39 @@ function Dossiers() {
           aria-labelledby={`gg-tab-${i}`} tabIndex={0} hidden={selected !== i}>
           {selected === i && (
             <div key={`file-${i}`} className="gg-glide-panel" data-dir={dir > 0 ? 'next' : 'prev'}>
-              <div className="gg-evidence">
-                <div>
-                  <span className="gg-micro">{file.focus}</span>
-                  <h3>{file.title}</h3>
-                  <p>{file.background}</p>
-                  <p>{file.work}</p>
-                </div>
-                <figure>
-                  <div className="gg-stat">{file.stat}</div>
-                  <p>{file.unit}</p>
-                  <figcaption>{file.chart}</figcaption>
-                  {file.bars.map(bar => {
-                    const start = 'start' in bar ? (bar.start ?? 0) : 0;
-                    return (
-                      <div className="gg-bar" key={bar.label}>
-                        <div>{bar.label}<b>{bar.value}</b></div>
-                        <div aria-hidden><i style={{ marginLeft: `${start}%`, width: `${bar.size - start}%` }} /></div>
-                      </div>
-                    );
-                  })}
-                  <p className="gg-note">{file.note}</p>
-                </figure>
-              </div>
-              <div className="gg-finding">
-                <h4>{file.question}</h4>
-                <p>{file.takeaway}</p>
-              </div>
+              {'customView' in file && file.customView ? (
+                <AttributionCaseStudy />
+              ) : (
+                <>
+                  <div className="gg-evidence">
+                    <div>
+                      <span className="gg-micro">{file.focus}</span>
+                      <h3>{file.title}</h3>
+                      <p>{file.background}</p>
+                      <p>{file.work}</p>
+                    </div>
+                    <figure>
+                      <div className="gg-stat">{file.stat}</div>
+                      <p>{file.unit}</p>
+                      <figcaption>{file.chart}</figcaption>
+                      {file.bars?.map(bar => {
+                        const start = 'start' in bar ? (bar.start ?? 0) : 0;
+                        return (
+                          <div className="gg-bar" key={bar.label}>
+                            <div>{bar.label}<b>{bar.value}</b></div>
+                            <div aria-hidden><i style={{ marginLeft: `${start}%`, width: `${bar.size - start}%` }} /></div>
+                          </div>
+                        );
+                      })}
+                      <p className="gg-note">{file.note}</p>
+                    </figure>
+                  </div>
+                  <div className="gg-finding">
+                    <h4>{file.question}</h4>
+                    <p>{file.takeaway}</p>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -513,58 +806,103 @@ function Dossiers() {
   );
 }
 
-const techModules = [
+interface PipelineStage {
+  code: string;
+  layer: string;
+  brief: string; // Strictly <= 10 chars inside flowchart node
+  principle: string;
+  factors: readonly string[];
+  consequence: string;
+  faultTag: string;
+}
+
+const pipelineStages: readonly PipelineStage[] = [
   {
     code: '01',
-    name: '静态可读性与抓取诊断',
-    headline: '先确认搜索引擎与 AI 爬虫，真的读到了核心参数',
-    issue: '不少出海官网视觉精致，但价格、核心规格和对比表依赖客户端脚本动态渲染，导致爬虫抓回的 HTML 缺少关键商业事实，优质内容进不了检索候选池。',
-    action: '逐页对比静态 HTML 与浏览器渲染后正文占比，排查跳转链、规范链接与状态码，把高价值产品参数和决策文案稳稳落在可直接抓取的页面主体里。',
+    layer: '传输与响应',
+    brief: '消跳转，保爬虫直达',
+    principle:
+      '搜索引擎与 AI 抓取器访问网站时，第一毫秒先经过 DNS、TLS 握手与服务器 HTTP 状态响应。这一层决定请求能否顺畅抵达正文，还是在进门前就被多重跳转、区域重定向或风控策略直接挡在门外。',
+    factors: [
+      'HTTP 状态码稳定性与多余重定向链条长度',
+      '主流搜索与 AI 抓取器的访问放行边界',
+      '边缘缓存与按 IP 强跳转对抓取一致性的影响',
+    ],
+    consequence: '信号在入口直接中断，后续内容再扎实也无法进入抓取队列。',
+    faultTag: '入口受阻 · 抓取中断',
   },
   {
     code: '02',
-    name: '产品页结构化重构与 Schema',
-    headline: '让官网从「静态目录」升级成 AI 可直接引用的事实底座',
-    issue: '传统外贸与独立站产品页常出现结构化数据缺失、参数口径打架或错配其他型号 Schema，AI 在合成选购建议时不敢采信或干脆绕开官网。',
-    action: '系统重构核心产品页的信息层级与产品实体 Schema，统一参数表、适用工况与图文口径，并逐页验收上线源码，区分「本次改好」与「错配待修」。',
+    layer: '源码与渲染',
+    brief: '源码直出，拒绝空壳',
+    principle:
+      '人类在浏览器里看到的是前端脚本运行完的成品界面，但大量检索与 AI 抓取器会优先解析服务器返回的首包 HTML 源码。当核心参数、价格或对比结论依赖客户端异步渲染时，机器读到的只是一个空壳。',
+    factors: [
+      '首包静态 HTML 与渲染后页面之间的有效正文落差',
+      '核心规格表、决策结论与关键事实的渲染层级',
+      '弹窗、折叠组件与异步接口对机器可见性的遮蔽风险',
+    ],
+    consequence: '页面虽能正常打开，但核心商业事实进不了候选池，被引擎视为空白页。',
+    faultTag: '源码空壳 · 事实丢失',
   },
   {
     code: '03',
-    name: 'Sitemap 收录与上线巡检',
-    headline: '堵住「文章已经上线，搜索引擎却发现不了」的隐性缺口',
-    issue: '内容上线后若站点地图未同步更新、媒体改动标题删掉核心词，或页面被误标禁止索引，再好的文章也会长期停在零曝光。',
-    action: '固定在上线后核对 sitemap.xml 补录、实际收录状态与线上页面一致性，把技术卡点第一时间转化为可执行的开发整改清单。',
+    layer: '索引与拓扑',
+    brief: '定主版，畅通收录链',
+    principle:
+      '页面能被读到，不等于引擎能及时发现它，也不等于引擎知道该把权重归给哪一个 URL。站点地图、规范指向与多语种互指关系共同构成了站点的索引地图。',
+    factors: [
+      '新上线内容与站点地图（Sitemap）的同步发现时效',
+      '规范链接（Canonical）与多语种站点的区域指向一致性',
+      '筛选参数 URL 膨胀对全站抓取预算与权重的稀释',
+    ],
+    consequence: '优质页面长期停留在未收录状态，或在不同语言与参数版本间互相分流权重。',
+    faultTag: '索引分流 · 收录滞后',
   },
   {
     code: '04',
-    name: '多语种独立站与 Shopify 体检',
-    headline: '把技术审计写成业务方和开发一眼能落地的整改方案',
-    issue: '面向多国分站（美/英/德/日/韩/巴西/秘鲁）和 Shopify 店铺，堆砌晦涩技术黑话的百页体检表往往石沉大海，根本推不动客户开发排期。',
-    action: '按单站隔离输出清晰的问题影响、页面定位与可直接复制的整改模板，把技术优化直接对齐到「提升收录与 AI 引用表现」这一业务结果。',
+    layer: '语义与实体',
+    brief: '锁实体，口径零打架',
+    principle:
+      '人眼靠字号、留白和配图理解“这是哪款型号、适用什么场景”，机器则依赖文档语义层级与结构化实体声明建立可信事实图谱。只要底层声明与可见正文出现口径冲突，模型就会降低采信意愿。',
+    factors: [
+      'HTML 语义层级与主体内容区的机器可读清晰度',
+      '产品、品牌与文章实体声明的完整度及型号匹配度',
+      '站内产品页、指南页与第三方信源间的参数口径一致性',
+    ],
+    consequence: '模型因实体歧义或参数打架不敢采信官网，转而引用表述更清晰的竞品或第三方站。',
+    faultTag: '实体歧义 · 置信下降',
+  },
+  {
+    code: '05',
+    layer: '体验与闭环',
+    brief: '控加载，防上线漂移',
+    principle:
+      '过慢的首屏加载会直接触发抓取与解析降级；更重要的是，真实线上站点会随改版、插件更新或媒体改标题不断漂移，技术优化不是一次性验收，而是与多引擎引用反馈绑定的持续闭环。',
+    factors: [
+      '核心加载性能（首屏渲染速度与视觉布局稳定性）',
+      '发布后 7–14 天的线上源码、标题与索引回归状态',
+      '技术改造前后在多引擎回答中的引用与提及变化对照',
+    ],
+    consequence: '前期改好的底座在后续运营迭代中悄然失效，引用表现高开低走却无从察觉。',
+    faultTag: '上线漂移 · 效果回落',
   },
 ];
 
 function TechSeo() {
   const [active, setActive] = useState(0);
   const [dir, setDir] = useState<1 | -1>(1);
-  const railRef = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ x: number; y: number; w: number; h: number; ready: boolean }>({
-    x: 0, y: 0, w: 0, h: 0, ready: false,
-  });
+  const [simulateFault, setSimulateFault] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [reduced, setReduced] = useState(false);
 
-  useLayoutEffect(() => {
-    const el = railRef.current;
-    if (!el) return;
-    const measure = () => {
-      const btn = el.querySelectorAll<HTMLButtonElement>('button')[active];
-      if (!btn) return;
-      setPill({ x: btn.offsetLeft, y: btn.offsetTop, w: btn.offsetWidth, h: btn.offsetHeight, ready: true });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [active]);
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduced(preference.matches);
+    sync();
+    preference.addEventListener('change', sync);
+    return () => preference.removeEventListener('change', sync);
+  }, []);
 
   const pick = (i: number) => {
     if (i === active) return;
@@ -572,26 +910,216 @@ function TechSeo() {
     setActive(i);
   };
 
-  const mod = techModules[active]!;
+  const navigateStages = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = pipelineStages.length - 1;
+    const targets: Record<string, number> = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowUp: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    };
+    const target = targets[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    pick(target);
+    document.getElementById(`gg-stage-btn-${target}`)?.focus();
+  };
+
+  const stage = pipelineStages[active]!;
+  const stopped = paused || reduced;
 
   return (
     <section id="tech-seo" className="gg-act">
-      <p className="gg-micro">04 / TECHNICAL SEO &amp; LIFT</p>
-      <h2>官网技术优化与引用拉升实证</h2>
+      <p className="gg-micro">04 / TECHNICAL ARCHITECTURE &amp; LIFT</p>
+      <h2>网站代码原理与技术优化实证</h2>
       <p className="gg-intro">
-        内容写得再好，站点底座抓不到、读不懂，引用一样起不来。除了多语种内容生产，我同样直接负责官网技术 SEO 诊断与整改验收——并已在真实客户月报周期里跑出「技术优化带动 AI 引用连续上扬」的因果实证。
+        从网站代码的第一性原理看，一篇优质内容要变成 AI 回答里的稳定引用，必须完整穿越五道底层技术关口。下面仅拆解这条信号链路的工作原理与核心考量维度，让技术价值一眼可见。
       </p>
+
+      <div className="gg-pipe-card" data-paused={stopped} data-fault={simulateFault}>
+        <div className="gg-pipe-head">
+          <div className="gg-micro">
+            <span>FIG. 03 <b>/</b> 网站代码到 AI 引用的五层信号管线</span>
+          </div>
+          <div className="gg-pipe-controls">
+            <button
+              type="button"
+              className="gg-fault-toggle"
+              aria-pressed={simulateFault}
+              onClick={() => setSimulateFault((prev) => !prev)}
+            >
+              {simulateFault ? (
+                <>
+                  <RotateCcw size={13} aria-hidden />
+                  恢复全链路通畅
+                </>
+              ) : (
+                <>
+                  <AlertTriangle size={13} aria-hidden />
+                  模拟第 {stage.code} 层卡点
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="gg-motion-toggle"
+              onClick={() => setPaused((p) => !p)}
+              disabled={reduced}
+              aria-label={reduced ? '已按系统设置关闭动画' : paused ? '播放信号流动画' : '暂停信号流动画'}
+            >
+              {stopped ? <Play size={12} fill="currentColor" aria-hidden /> : <Pause size={12} fill="currentColor" aria-hidden />}
+              {reduced ? '静态' : paused ? '播放' : '暂停'}
+            </button>
+          </div>
+        </div>
+
+        <div className="gg-pipe-stage">
+          {/* Desktop / wide horizontal SVG signal track */}
+          <svg
+            viewBox="0 0 1000 54"
+            className="gg-pipe-svg"
+            aria-hidden="true"
+            preserveAspectRatio="none"
+          >
+            {[0, 1, 2, 3, 4, 5].map((segIdx) => {
+              // 6 segments aligned dead-center over the 5 equal grid columns
+              const xs = [12, 96, 298, 500, 702, 904, 988];
+              const x1 = xs[segIdx]!;
+              const x2 = xs[segIdx + 1]!;
+              const isLost = simulateFault && segIdx > active;
+              const isBlockedEntry = simulateFault && segIdx === active;
+              const pathD = `M ${x1} 27 L ${x2} 27`;
+              return (
+                <g key={segIdx} className={isLost ? 'gg-seg-lost' : isBlockedEntry ? 'gg-seg-fault' : 'gg-seg-ok'}>
+                  <path d={pathD} className="gg-seg-base" />
+                  {!isLost && (
+                    <path
+                      d={pathD}
+                      pathLength="100"
+                      className="gg-seg-pulse"
+                      style={{ animationDelay: `${segIdx * 0.24}s` }}
+                    />
+                  )}
+                </g>
+              );
+            })}
+            {[96, 298, 500, 702, 904].map((cx, i) => {
+              const isSelected = i === active;
+              const isFaultNode = simulateFault && i === active;
+              const isDownstream = simulateFault && i > active;
+              return (
+                <g
+                  key={cx}
+                  className={
+                    isFaultNode
+                      ? 'gg-dot-fault'
+                      : isDownstream
+                        ? 'gg-dot-lost'
+                        : isSelected
+                          ? 'gg-dot-active'
+                          : 'gg-dot-ok'
+                  }
+                >
+                  {isSelected && <circle cx={cx} cy="27" r="14" className="gg-dot-ring" />}
+                  <circle cx={cx} cy="27" r={isSelected ? 7.5 : 5.5} className="gg-dot-core" />
+                </g>
+              );
+            })}
+          </svg>
+
+          <div className="gg-pipe-endpoints gg-micro" aria-hidden="true">
+            <span>INPUT · 网站源码</span>
+            <span className={simulateFault ? 'gg-endpoint-lost' : 'gg-endpoint-ok'}>
+              {simulateFault ? `SIGNAL LOST · ${stage.faultTag}` : 'OUTPUT · AI 稳定引用'}
+            </span>
+          </div>
+
+          <div className="gg-pipe-nodes" role="tablist" aria-label="网站代码五层技术管线">
+            {pipelineStages.map((item, i) => {
+              const isSelected = i === active;
+              const isFault = simulateFault && i === active;
+              const isDownstream = simulateFault && i > active;
+              return (
+                <button
+                  key={item.code}
+                  id={`gg-stage-btn-${i}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  aria-controls="gg-pipe-explain"
+                  tabIndex={isSelected ? 0 : -1}
+                  data-state={isFault ? 'fault' : isDownstream ? 'lost' : isSelected ? 'active' : 'ok'}
+                  onClick={() => pick(i)}
+                  onKeyDown={(e) => navigateStages(e, i)}
+                >
+                  <span className="gg-node-code">
+                    {item.code}
+                    {isFault && <em>阻断</em>}
+                  </span>
+                  <strong className="gg-node-layer">{item.layer}</strong>
+                  <span className="gg-node-brief">{item.brief}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div
+          id="gg-pipe-explain"
+          key={`stage-${active}-${simulateFault ? 'f' : 'ok'}`}
+          className="gg-pipe-explain gg-glide-panel"
+          data-dir={dir > 0 ? 'next' : 'prev'}
+          role="tabpanel"
+          aria-labelledby={`gg-stage-btn-${active}`}
+          aria-live="polite"
+        >
+          <div className="gg-pipe-explain-head">
+            <div>
+              <span className="gg-micro">
+                STAGE {stage.code} · {stage.layer}
+                {simulateFault ? ` · 故障模拟：${stage.faultTag}` : ' · 原理拆解与考量维度'}
+              </span>
+              <h3>{stage.brief}</h3>
+            </div>
+          </div>
+
+          <div className="gg-pipe-cols">
+            <div>
+              <span className="gg-micro">底层原理 · 这是什么</span>
+              <p>{stage.principle}</p>
+            </div>
+            <div>
+              <span className="gg-micro">诊断考量 · 我们会看哪些因素</span>
+              <ul className="gg-factor-list">
+                {stage.factors.map((factor) => (
+                  <li key={factor}>{factor}</li>
+                ))}
+              </ul>
+            </div>
+            <div className={simulateFault ? 'gg-consequence-fault' : 'gg-consequence-box'}>
+              <span className="gg-micro">卡点代价 · 不处理会怎样</span>
+              <p>{stage.consequence}</p>
+            </div>
+          </div>
+
+          <p className="gg-note gg-ip-note">
+            注：此处仅从 Web 底层原理拆解「这是什么」与「会考量哪些维度」；具体检测脚本、权重评估模型与代码改造方案依站点技术栈独立交付，不在公开页展开。
+          </p>
+        </div>
+      </div>
 
       <div className="gg-lift-card">
         <div className="gg-lift-head">
           <span className="gg-micro">CAUSAL PROOF · 匿名 B2B 客户技术优化月报实证</span>
-          <h3>11 个核心产品页技术重构落地，直接带动双平台引用同步上扬</h3>
+          <h3>11 个核心产品页底座重构落地，直接带动双平台引用同步上扬</h3>
         </div>
         <div className="gg-lift-timeline">
           <div className="gg-lift-step">
             <span>阶段一 · 底座整改</span>
             <strong>11 个核心产品页全面上线</strong>
-            <p>逐页完成结构化产品信息重构、实体 Schema 核对与 6 篇深度采购指南上线验收，并锁定 sitemap.xml 补录优先级。</p>
+            <p>逐页打通源码直出、实体声明与 6 篇深度采购指南上线验收，并锁定站点地图补录优先级。</p>
           </div>
           <div className="gg-lift-arrow" aria-hidden><ArrowRight size={18} /></div>
           <div className="gg-lift-step">
@@ -604,46 +1132,6 @@ function TechSeo() {
             <span>阶段三 · Gemini 稳居首位</span>
             <strong>47.2% 提及率 · 连续多周第 1</strong>
             <p>连续 7 天保持 177 次品牌提及与 26 次官网直链，单条回答多次同时引用官网 2 篇内容，稳居品类中国供应商官网首位。</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="gg-tech-box">
-        <div ref={railRef} className="gg-tech-tabs" role="tablist" aria-label="官网技术 SEO 核心模块">
-          <span
-            aria-hidden="true"
-            className="gg-tech-slider"
-            style={{
-              opacity: pill.ready ? 1 : 0,
-              width: pill.w,
-              height: pill.h,
-              transform: `translate3d(${pill.x}px, ${pill.y}px, 0)`,
-            }}
-          />
-          {techModules.map((item, i) => (
-            <button
-              key={item.code}
-              type="button"
-              role="tab"
-              aria-selected={active === i}
-              onClick={() => pick(i)}
-            >
-              <span>{item.code}</span>
-              <b>{item.name}</b>
-            </button>
-          ))}
-        </div>
-        <div key={`tech-${active}`} className="gg-tech-panel gg-glide-panel" data-dir={dir > 0 ? 'next' : 'prev'}>
-          <h3>{mod.headline}</h3>
-          <div className="gg-tech-cols">
-            <div>
-              <span className="gg-micro">常见站点卡点</span>
-              <p>{mod.issue}</p>
-            </div>
-            <div>
-              <span className="gg-micro">我的诊断与落地动作</span>
-              <p>{mod.action}</p>
-            </div>
           </div>
         </div>
       </div>
@@ -661,10 +1149,10 @@ const decisions = [
   },
   {
     title: '怎样判断增长能否重现？',
-    a: '拿一次漂亮的回答报喜',
-    risk: '品牌可能刚好被提到，依据却来自别的网站。下次换个时间再问，推荐名单可能就变了。',
-    b: '固定题池，分开复测',
-    reason: '在相同题池与时间窗口下，我分开记录模型是否提及品牌、页面是否被索引、回答是否引用了目标 URL。这样才能看清变化发生在哪一步。',
+    a: '拿一次漂亮的回答或裸次数报喜',
+    risk: '绝对被引次数极易受爬取体量与上线天数干扰，品牌也可能刚巧被提到、依据却来自别的网站，换个时间再问名单就会洗牌。',
+    b: '固定题池，按同窗口归一化复测',
+    reason: '在相同题池与上线时间窗下，我合并加密跳转链路，分开记录进池率、正向推荐转化率与同期外部第一竞品倍数，才能真正看清增长落在哪一步。',
   },
   {
     title: '一份英文稿能覆盖多少市场？',
